@@ -1,4 +1,4 @@
-package main.java.convitec;
+package convitec;
 
 public class Main {
     public static void main(String[] args) {
