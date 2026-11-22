@@ -164,7 +164,7 @@ Paquete: `convitec.estructuras`
 **Métodos públicos:**
 - `agregar(T elemento): void`
 - `obtener(int indice): T`
-- `tamanio(): int`
+- `tamaño(): int`
 - `estaVacia(): boolean`
 
 La lista deberá implementar sus propios nodos y sus operaciones de almacenamiento y recorrido.
