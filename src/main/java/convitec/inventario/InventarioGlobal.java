@@ -6,8 +6,8 @@ import convitec.mensajeria.MensajeInventario;
 import convitec.mensajeria.MensajeInventario.TipoMensaje;
 import convitec.modelo.Sede;
 
-// Clase que mantiene la vista del inventario de todas las sedes desde el
-// punto de vista de una sede (la sede local).
+// Clase que mantiene la vista del inventario de TODAS las sedes desde el
+// punto de vista de UNA sede (la sede local).
 //
 // Idea principal (para la defensa):
 //   - La lista "sedes" guarda la sede local real y una RÉPLICA de cada

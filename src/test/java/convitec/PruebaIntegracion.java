@@ -1,15 +1,15 @@
-
 package convitec;
 
 import java.math.BigDecimal;
 
-import convitec.modelo.Producto;
-import convitec.modelo.Sede;
-import convitec.modelo.Pedido;
+import convitec.estructuras.ArbolAVL;
+import convitec.inventario.ExistenciaProducto;
+import convitec.inventario.Inventario;
 import convitec.modelo.DetallePedido;
 import convitec.modelo.EstadoPedido;
-
-import convitec.estructuras.ArbolAVL;
+import convitec.modelo.Pedido;
+import convitec.modelo.Producto;
+import convitec.modelo.Sede;
 
 public class PruebaIntegracion {
 
