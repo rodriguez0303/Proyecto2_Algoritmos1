@@ -10,8 +10,6 @@ import convitec.modelo.DetallePedido;
 import convitec.modelo.EstadoPedido;
 
 import convitec.estructuras.ArbolAVL;
-import convitec.inventario.Inventario;
-import convitec.inventario.ExistenciaProducto;
 
 public class PruebaIntegracion {
 

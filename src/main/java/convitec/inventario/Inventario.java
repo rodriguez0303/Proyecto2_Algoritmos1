@@ -339,4 +339,24 @@ public class Inventario {
         return producto != null;
     }
 
+    //************************************************************
+    //************************************************************
+
+    // Método que devuelve los códigos de todos los productos registrados.
+    // Lo usa InventarioGlobal para enviar el inventario completo de la
+    // sede a las demás (sincronización al iniciar).
+    // Se devuelve un arreglo nuevo para que nadie pueda modificar el
+    // arreglo interno de existencias. Complejidad: O(n).
+    public String[] obtenerCodigos() {
+
+        // Se crea un arreglo exactamente del tamaño necesario.
+        String[] codigos = new String[cantidadProductos];
+
+        // Se copia el código de cada producto registrado.
+        for (int i = 0; i < cantidadProductos; i++) {
+            codigos[i] = existencias[i].getCodigoProducto();
+        }
+
+        return codigos;
+    }
 }
