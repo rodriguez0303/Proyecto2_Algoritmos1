@@ -1,8 +1,6 @@
 
-package convitec.modelo;
-
-import convitec.inventario.Inventario;
-import convitec.inventario.ExistenciaProducto;
+package convitec.inventario;
+import convitec.modelo.Sede;
 
 //*****************************************************
 // PRUEBA 1: INTEGRACIÓN DE CUATRO SEDES
