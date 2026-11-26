@@ -5,8 +5,11 @@ package convitec.inventario;
 // dentro del inventario de una sede de ConviTEC.
 public class ExistenciaProducto {
 
+    // Protege incluso las referencias conservadas al registrar un producto.
+    static final Object BLOQUEO_SALDOS = new Object();
+
     // Código que identifica el producto.
-    private String codigoProducto;
+    private final String codigoProducto;
 
     // Cantidad total de unidades del producto.
     private int cantidadTotal;
@@ -55,42 +58,50 @@ public class ExistenciaProducto {
     //********************************************************************
     // Método que devuelve la cantidad total de unidades del producto.
     public int getCantidadTotal() {
-        return cantidadTotal;
+        synchronized (BLOQUEO_SALDOS) {
+            return cantidadTotal;
+        }
     }
     //********************************************************************
     //********************************************************************
     // Método que devuelve la cantidad de unidades reservadas.
     public int getCantidadReservada() {
-        return cantidadReservada;
+        synchronized (BLOQUEO_SALDOS) {
+            return cantidadReservada;
+        }
     }
     //********************************************************************
     //********************************************************************
     // Método que calcula y devuelve las unidades disponibles para nuevas reservas.
     public int getCantidadDisponible() {
-        return cantidadTotal - cantidadReservada;
+        synchronized (BLOQUEO_SALDOS) {
+            return cantidadTotal - cantidadReservada;
+        }
     }
 
     //********************************************************************
     //********************************************************************
     // Método que permite  agregar nuevas unidades a la cantidad total del producto.
     public void agregarUnidades(int cantidad) {
+        synchronized (BLOQUEO_SALDOS) {
 
-        // Se verifica que la cantidad de unidades sea mayor que cero.
-        if (cantidad <= 0) {
+            // Se verifica que la cantidad de unidades sea mayor que cero.
+            if (cantidad <= 0) {
 
-            // Se detiene la operación y lanza un error si la cantidad es inválida.
-            throw new IllegalArgumentException("La cantidad debe ser mayor que cero.");
+                // Se detiene la operación y lanza un error si la cantidad es inválida.
+                throw new IllegalArgumentException("La cantidad debe ser mayor que cero.");
+            }
+
+            // Se verifica que la suma no supere el valor máximo permitido para int.
+            if (cantidad > Integer.MAX_VALUE - cantidadTotal) {
+
+                // Se detiene la operación para evitar que la cantidad total se desborde.
+                throw new IllegalArgumentException("La cantidad supera el límite permitido.");
+            }
+
+            // Se suman las nuevas unidades a la cantidad total del producto.
+            this.cantidadTotal += cantidad;
         }
-
-        // Se verifica que la suma no supere el valor máximo permitido para int.
-        if (cantidad > Integer.MAX_VALUE - cantidadTotal) {
-
-            // Se detiene la operación para evitar que la cantidad total se desborde.
-            throw new IllegalArgumentException("La cantidad supera el límite permitido.");
-        }
-
-        // Se suman las nuevas unidades a la cantidad total del producto.
-        this.cantidadTotal += cantidad;
     }
 
     //********************************************************************
@@ -98,22 +109,24 @@ public class ExistenciaProducto {
 
     // Método que permite reservar unidades de un producto cuando existe suficiente cantidad disponible.
     public boolean reservar(int cantidad) {
+        synchronized (BLOQUEO_SALDOS) {
 
-        // Se verifica que la cantidad solicitada sea mayor que cero.
-        if (cantidad <= 0) {
-            return false;
+            // Se verifica que la cantidad solicitada sea mayor que cero.
+            if (cantidad <= 0) {
+                return false;
+            }
+
+            // Se verifica que existan suficientes unidades disponibles para realizar la reserva.
+            if (cantidad > cantidadTotal - cantidadReservada) {
+                return false;
+            }
+
+            // Se suman las unidades solicitadas a la cantidad reservada.
+            this.cantidadReservada += cantidad;
+
+            // Se confirma que la reserva se realizó correctamente.
+            return true;
         }
-
-        // Se verifica que existan suficientes unidades disponibles para realizar la reserva.
-        if (cantidad > getCantidadDisponible()) {
-            return false;
-        }
-
-        // Se suman las unidades solicitadas a la cantidad reservada.
-        this.cantidadReservada += cantidad;
-
-        // Se confirma que la reserva se realizó correctamente.
-        return true;
     }
 
     //**********************************************************************
@@ -121,23 +134,25 @@ public class ExistenciaProducto {
 
     // Método que permite liberar unidades reservadas de un producto.
     public void liberarReserva(int cantidad) {
+        synchronized (BLOQUEO_SALDOS) {
 
-        // Se verifica que la cantidad que se desea liberar sea mayor que cero.
-        if (cantidad <= 0) {
+            // Se verifica que la cantidad que se desea liberar sea mayor que cero.
+            if (cantidad <= 0) {
 
-            // Se detiene la operación y lanza un error si la cantidad es inválida.
-            throw new IllegalArgumentException("La cantidad debe ser mayor que cero.");
+                // Se detiene la operación y lanza un error si la cantidad es inválida.
+                throw new IllegalArgumentException("La cantidad debe ser mayor que cero.");
+            }
+
+            // Se verifica que la cantidad a liberar no supere las unidades reservadas.
+            if (cantidad > cantidadReservada) {
+
+                // Se detiene la operación para evitar que las unidades reservadas sean negativas.
+                throw new IllegalArgumentException("La cantidad supera las unidades reservadas.");
+            }
+
+            // Se restan las unidades liberadas de la cantidad reservada.
+            this.cantidadReservada -= cantidad;
         }
-
-        // Se verifica que la cantidad a liberar no supere las unidades reservadas.
-        if (cantidad > cantidadReservada) {
-
-            // Se detiene la operación para evitar que las unidades reservadas sean negativas.
-            throw new IllegalArgumentException("La cantidad supera las unidades reservadas.");
-        }
-
-        // Se restan las unidades liberadas de la cantidad reservada.
-        this.cantidadReservada -= cantidad;
     }
 
 
@@ -146,28 +161,34 @@ public class ExistenciaProducto {
 
     // Método que permite descontar las unidades reservadas cuando se confirma su salida.
     public void descontarReserva(int cantidad) {
+        synchronized (BLOQUEO_SALDOS) {
 
-        // Se verifica que la cantidad que se desea descontar sea mayor que cero.
-        if (cantidad <= 0) {
+            // Se verifica que la cantidad que se desea descontar sea mayor que cero.
+            if (cantidad <= 0) {
 
-            // Se detiene la operación y lanza un error si la cantidad es inválida.
-            throw new IllegalArgumentException("La cantidad debe ser mayor que cero.");
+                // Se detiene la operación y lanza un error si la cantidad es inválida.
+                throw new IllegalArgumentException("La cantidad debe ser mayor que cero.");
+            }
+
+            // Se verifica que la cantidad no supere las unidades reservadas.
+            if (!alcanzaSaldoReservado(cantidad)) {
+
+                // Se detiene la operación si no existen suficientes unidades reservadas.
+                throw new IllegalArgumentException("La cantidad supera las unidades reservadas.");
+            }
+
+            aplicarDescuentoValidado(cantidad);
         }
-
-        // Se verifica que la cantidad no supere las unidades reservadas.
-        if (cantidad > cantidadReservada) {
-
-            // Se detiene la operación si no existen suficientes unidades reservadas.
-            throw new IllegalArgumentException("La cantidad supera las unidades reservadas.");
-        }
-
-        // Se descuentan las unidades de la cantidad total del producto.
-        this.cantidadTotal -= cantidad;
-
-        // Se descuentan las mismas unidades de la cantidad reservada.
-        this.cantidadReservada -= cantidad;
     }
 
+    // Inventario conserva BLOQUEO_SALDOS entre la validación y la aplicación.
+    final boolean alcanzaSaldoReservado(long cantidad) {
+        return cantidad <= cantidadReservada && cantidad <= cantidadTotal;
+    }
 
+    final void aplicarDescuentoValidado(int cantidad) {
+        cantidadTotal -= cantidad;
+        cantidadReservada -= cantidad;
+    }
 
 }

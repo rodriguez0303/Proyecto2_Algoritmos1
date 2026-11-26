@@ -1,5 +1,7 @@
 package convitec.estructuras;
 
+import java.util.function.BooleanSupplier;
+
 public class ListaEnlazada<T> {
 
     private NodoLista<T> cabeza;
@@ -17,8 +19,22 @@ public class ListaEnlazada<T> {
             throw new IllegalArgumentException("No se permiten elementos null.");
         }
 
-        NodoLista<T> nuevo = new NodoLista<>(elemento);
+        enlazar(new NodoLista<>(elemento));
+    }
 
+    /**
+     * Prepara el nodo antes de ejecutar la operación y lo enlaza si esta tiene éxito.
+     */
+    public boolean agregarSi(T elemento, BooleanSupplier operacion) {
+        NodoLista<T> nuevo = new NodoLista<>(elemento);
+        if (!operacion.getAsBoolean()) {
+            return false;
+        }
+        enlazar(nuevo);
+        return true;
+    }
+
+    private void enlazar(NodoLista<T> nuevo) {
         if (estaVacia()) {
             cabeza = nuevo;
             cola = nuevo;
