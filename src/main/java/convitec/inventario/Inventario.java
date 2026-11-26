@@ -31,7 +31,7 @@ public class Inventario {
     //************************************************************
 
     // Método que registra las existencias de un producto en el inventario.
-    public boolean registrarProducto(ExistenciaProducto producto) {
+    public synchronized boolean registrarProducto(ExistenciaProducto producto) {
 
         // Se verifica que el producto recibido no sea null.
         if (producto == null) {
@@ -73,10 +73,15 @@ public class Inventario {
 
     // Método que busca las existencias de un producto mediante su código.
     private ExistenciaProducto buscarProducto(String codigo) {
+        int indice = buscarIndiceProducto(codigo);
+        return indice < 0 ? null : existencias[indice];
+    }
+
+    private int buscarIndiceProducto(String codigo) {
 
         // Se verifica que el código no sea null ni esté vacío.
         if (codigo == null || codigo.isBlank()) {
-            return null;
+            return -1;
         }
 
         // Se recorren los productos registrados en el inventario.
@@ -88,20 +93,18 @@ public class Inventario {
                         // con el código recibido.
             if (existencias[i].getCodigoProducto().equals(codigo)) {
 
-                // Se devuelve el objeto ExistenciaProducto encontrado.
-                return existencias[i];
+                return i;
             }
         }
 
-        // Se devuelve null si el producto no está registrado.
-        return null;
+        return -1;
     }
 
     //************************************************************
     //************************************************************
 
     // Método que consulta las unidades disponibles de un producto.
-    public int consultarDisponibles(String codigo) {
+    public synchronized int consultarDisponibles(String codigo) {
 
         // Se llama a la clase Inventario, método buscarProducto(),
             // para localizar las existencias mediante el código recibido.
@@ -122,7 +125,7 @@ public class Inventario {
     //************************************************************
 
     // Método que reserva una cantidad de unidades de un producto.
-    public boolean reservarProducto(String codigo, int cantidad) {
+    public synchronized boolean reservarProducto(String codigo, int cantidad) {
 
         // Se verifica que la cantidad solicitada sea mayor que cero.
         if (cantidad <= 0) {
@@ -149,7 +152,7 @@ public class Inventario {
     //************************************************************
 
     // Método que libera las unidades previamente reservadas.
-    public void liberarReserva(String codigo, int cantidad) {
+    public synchronized void liberarReserva(String codigo, int cantidad) {
 
         // Se verifica que la cantidad solicitada sea mayor que cero.
         if (cantidad <= 0) {
@@ -178,7 +181,7 @@ public class Inventario {
     //************************************************************
 
     // Método que agrega unidades a un producto registrado.
-    public void agregarUnidades(String codigo, int cantidad) {
+    public synchronized void agregarUnidades(String codigo, int cantidad) {
 
         // Se verifica que la cantidad recibida sea mayor que cero.
         if (cantidad <= 0) {
@@ -206,7 +209,7 @@ public class Inventario {
     //************************************************************
 
     // Método que descuenta las unidades reservadas de un producto.
-    public void descontarReserva(String codigo, int cantidad) {
+    public synchronized void descontarReserva(String codigo, int cantidad) {
 
         // Se verifica que la cantidad recibida sea mayor que cero.
         if (cantidad <= 0) {
@@ -232,11 +235,66 @@ public class Inventario {
         producto.descontarReserva(cantidad);
     }
 
+    /**
+     * Descuenta un lote completo de unidades reservadas o devuelve false.
+     * Las cantidades de un código repetido se acumulan antes de validar.
+     */
+    public synchronized boolean descontarReservas(String[] codigos, int[] cantidades) {
+        return descontarReservas(codigos, cantidades, null);
+    }
+
+    /**
+     * Permite indicar el saldo reservado mínimo anterior al descuento de
+     * cada producto, para proteger también las reservas de otros pedidos.
+     */
+    public synchronized boolean descontarReservas(
+            String[] codigos, int[] cantidades, long[] saldosMinimos) {
+        if (codigos == null || cantidades == null || codigos.length == 0
+                || codigos.length != cantidades.length
+                || (saldosMinimos != null && saldosMinimos.length != codigos.length)) {
+            return false;
+        }
+
+        long[] descuentos = new long[cantidadProductos];
+        long[] minimos = new long[cantidadProductos];
+        int[] afectados = new int[Math.min(codigos.length, cantidadProductos)];
+        int cantidadAfectados = 0;
+        for (int i = 0; i < codigos.length; i++) {
+            int indice = buscarIndiceProducto(codigos[i]);
+            int cantidad = cantidades[i];
+            long minimo = saldosMinimos == null ? 0 : saldosMinimos[i];
+            if (indice < 0 || cantidad <= 0 || minimo < 0) {
+                return false;
+            }
+            if (descuentos[indice] == 0) {
+                afectados[cantidadAfectados++] = indice;
+            }
+            descuentos[indice] += cantidad;
+            minimos[indice] = Math.max(minimos[indice], minimo);
+        }
+
+        synchronized (ExistenciaProducto.BLOQUEO_SALDOS) {
+            for (int i = 0; i < cantidadAfectados; i++) {
+                int indice = afectados[i];
+                if (!existencias[indice].alcanzaSaldoReservado(
+                        Math.max(descuentos[indice], minimos[indice]))) {
+                    return false;
+                }
+            }
+            for (int i = 0; i < cantidadAfectados; i++) {
+                int indice = afectados[i];
+                // La validación anterior acota el descuento a un saldo int.
+                existencias[indice].aplicarDescuentoValidado((int) descuentos[indice]);
+            }
+            return true;
+        }
+    }
+
     //************************************************************
     //************************************************************
 
     // Método que consulta la cantidad total de unidades de un producto.
-    public int consultarCantidadTotal(String codigo) {
+    public synchronized int consultarCantidadTotal(String codigo) {
 
         // Se llama a la clase Inventario, método buscarProducto(),
             // para localizar las existencias mediante el código recibido.
@@ -257,7 +315,7 @@ public class Inventario {
     //************************************************************
 
     // Método que consulta las unidades reservadas de un producto.
-    public int consultarCantidadReservada(String codigo) {
+    public synchronized int consultarCantidadReservada(String codigo) {
 
         // Se llama a la clase Inventario, método buscarProducto(),
          // para localizar las existencias mediante el código recibido.
@@ -278,7 +336,7 @@ public class Inventario {
     //************************************************************
 
     // Método que consulta la cantidad de productos registrados.
-    public int getCantidadProductos() {
+    public synchronized int getCantidadProductos() {
 
         // Se devuelve la cantidad de productos registrados
             // en el inventario de la sede.
@@ -328,7 +386,7 @@ public class Inventario {
 
     // Método que verifica si un producto está registrado
         // en el inventario mediante su código.
-    public boolean contieneProducto(String codigo) {
+    public synchronized boolean contieneProducto(String codigo) {
 
         // Se busca el producto utilizando el método
         // privado que ya tiene la clase Inventario.
@@ -339,24 +397,15 @@ public class Inventario {
         return producto != null;
     }
 
-    //************************************************************
-    //************************************************************
-
-    // Método que devuelve los códigos de todos los productos registrados.
-    // Lo usa InventarioGlobal para enviar el inventario completo de la
-    // sede a las demás (sincronización al iniciar).
-    // Se devuelve un arreglo nuevo para que nadie pueda modificar el
-    // arreglo interno de existencias. Complejidad: O(n).
-    public String[] obtenerCodigos() {
-
-        // Se crea un arreglo exactamente del tamaño necesario.
+    /**
+     * Devuelve una copia de los códigos registrados, en orden de registro.
+     */
+    public synchronized String[] obtenerCodigos() {
         String[] codigos = new String[cantidadProductos];
-
-        // Se copia el código de cada producto registrado.
-        for (int i = 0; i < cantidadProductos; i++) {
+        for (int i = 0; i < codigos.length; i++) {
             codigos[i] = existencias[i].getCodigoProducto();
         }
-
         return codigos;
     }
+
 }
