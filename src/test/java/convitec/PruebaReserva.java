@@ -115,8 +115,27 @@ public class PruebaReserva {
             verificar(true, "Producto null rechazado");
         }
 
+        Reserva entregada = new Reserva("RES006", "PED006", "P006", "SJ", "SJ", 2);
+        verificarTransicionRechazada(entregada::consumir,
+            "Solo una reserva confirmada se puede consumir");
+        entregada.confirmar();
+        entregada.consumir();
+        verificar(entregada.getEstado() == EstadoReserva.CONSUMIDA, "Reserva consumida");
+        verificarTransicionRechazada(entregada::consumir, "Consumo duplicado rechazado");
+        verificarTransicionRechazada(entregada::cancelar, "Una reserva consumida no se cancela");
+        verificarTransicionRechazada(reserva::consumir, "Una reserva cancelada no se consume");
+
         System.out.println("==========================");
         System.out.println("Pruebas aprobadas: " + aprobadas);
         System.out.println("=== TODAS LAS PRUEBAS PASARON ===");
+    }
+
+    private static void verificarTransicionRechazada(Runnable operacion, String mensaje) {
+        try {
+            operacion.run();
+            throw new AssertionError("FALLO: " + mensaje);
+        } catch (IllegalStateException e) {
+            verificar(true, mensaje);
+        }
     }
 }

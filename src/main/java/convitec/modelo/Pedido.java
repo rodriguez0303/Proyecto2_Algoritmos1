@@ -3,6 +3,7 @@ package convitec.modelo;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.function.Predicate;
 import convitec.estructuras.ListaEnlazada;
 
 /**
@@ -15,6 +16,7 @@ public class Pedido {
     private final LocalDateTime fechaCreacion;
     private final String destino;
     private EstadoPedido estado;
+    private Object controlEntrega;
     private final ListaEnlazada<DetallePedido> detalles;
 
     /**
@@ -53,7 +55,7 @@ public class Pedido {
         return fechaCreacion;
     }
 
-    public EstadoPedido getEstado() {
+    public synchronized EstadoPedido getEstado() {
         return estado;
     }
 
@@ -61,7 +63,7 @@ public class Pedido {
      * Agrega un producto al pedido.
      * Solo se permiten cambios cuando esta pendiente.
      */
-    public void agregarDetalle(DetallePedido detalle) {
+    public synchronized void agregarDetalle(DetallePedido detalle) {
 
         if (estado != EstadoPedido.PENDIENTE) {
             throw new IllegalStateException(
@@ -124,14 +126,46 @@ public class Pedido {
     }
 
     /**
+     * Vincula un pedido pendiente con el control privado de su gestor.
+     */
+    public final synchronized boolean vincularGestor(Object control) {
+        if (control == null || controlEntrega != null || estado != EstadoPedido.PENDIENTE) {
+            return false;
+        }
+        controlEntrega = control;
+        return true;
+    }
+
+    /**
+     * Prepara la venta y completa la transición cuando el gestor vinculado
+     * confirma el descuento y el registro de la venta.
+     */
+    public final synchronized boolean completarEntregaConVenta(
+            Object control, String idVenta, String codigoSede, Predicate<Venta> aplicarEntrega) {
+        if (control == null || control != controlEntrega || estado != EstadoPedido.EN_ENTREGA) {
+            return false;
+        }
+        Venta venta = Venta.prepararEntrega(idVenta, this, codigoSede);
+        if (!aplicarEntrega.test(venta)) {
+            return false;
+        }
+        estado = EstadoPedido.ENTREGADO;
+        return true;
+    }
+
+    /**
      * Cambia el estado validando las transiciones.
      */
-    public void cambiarEstado(EstadoPedido nuevoEstado) {
+    public synchronized void cambiarEstado(EstadoPedido nuevoEstado) {
 
         if (nuevoEstado == null) {
             throw new IllegalArgumentException(
                 "El estado no puede ser null"
             );
+        }
+
+        if (nuevoEstado == EstadoPedido.ENTREGADO && controlEntrega != null) {
+            throw new IllegalStateException("La entrega debe completarla el gestor del pedido");
         }
 
         boolean permitido = false;

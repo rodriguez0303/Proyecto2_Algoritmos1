@@ -9,7 +9,6 @@ import convitec.modelo.EstadoPedido;
 import convitec.modelo.Pedido;
 import convitec.modelo.Sede;
 import convitec.modelo.Venta;
-import convitec.pedidos.GestorPedidos;
 
 public class PruebaVenta {
 
@@ -44,9 +43,10 @@ public class PruebaVenta {
         verificarRechazo(() -> new Venta("V001", pedido, "SJ"),
             "Se rechaza un pedido pendiente");
 
-        GestorPedidos gestor = new GestorPedidos(sede);
-        verificar(gestor.registrarPedido(pedido) && gestor.confirmarPedido("PED001"),
-            "El pedido de prueba está confirmado y tiene reservas");
+        verificar(inventario.reservarProducto("P001", 3)
+                && inventario.reservarProducto("P002", 2),
+            "Se preparan reservas para comprobar que Venta no altera el inventario");
+        pedido.cambiarEstado(EstadoPedido.CONFIRMADO);
         verificarRechazo(() -> new Venta("V001", pedido, "SJ"),
             "Se rechaza un pedido confirmado");
 

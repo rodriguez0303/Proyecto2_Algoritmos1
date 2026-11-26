@@ -10,7 +10,8 @@ public class Reserva {
     public enum EstadoReserva {
         PENDIENTE,
         CONFIRMADA,
-        CANCELADA
+        CANCELADA,
+        CONSUMIDA
     }
 
     private final String id;
@@ -100,6 +101,20 @@ public class Reserva {
     }
 
     public void cancelar() {
+        if (estado == EstadoReserva.CONSUMIDA) {
+            throw new IllegalStateException(
+                "Una reserva consumida no puede cancelarse"
+            );
+        }
         estado = EstadoReserva.CANCELADA;
+    }
+
+    public void consumir() {
+        if (estado != EstadoReserva.CONFIRMADA) {
+            throw new IllegalStateException(
+                "Solo se puede consumir una reserva confirmada"
+            );
+        }
+        estado = EstadoReserva.CONSUMIDA;
     }
 }
