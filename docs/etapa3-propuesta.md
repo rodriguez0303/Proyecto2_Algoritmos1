@@ -119,3 +119,17 @@ GestorArchivos "1" *-- "1" PersistenciaPedidosVentas
 - **Etapa 3 — primeros contratos:** elegir responsables y aprobar firmas del diagrama, especialmente ventas, JSON y persistencia.
 - **Etapa 3 — desarrollo paralelo:** cada integrante crea sus tres clases y pruebas en su rama; coordinación mediante contratos compartidos.
 - **Etapa 3 — integración:** unir rutas/entregas + servicio web + persistencia y pruebas de extremo a extremo, con recuperación tras reinicio.
+
+## Esquema de rutas de CargadorGrafoJSON
+
+El documento UTF-8 contiene un objeto con un único campo `rutas`, cuyo valor es un arreglo. Cada elemento tiene exactamente tres campos en cualquier orden: `origen` y `destino` son cadenas no vacías ni en blanco, y `tiempo` es un entero positivo en minutos escrito sin fracción ni exponente. El máximo admitido es `Integer.MAX_VALUE - 1` porque Dijkstra reserva `Integer.MAX_VALUE` para destinos inalcanzables. El algoritmo también mantiene ese límite para el tiempo acumulado. Un arreglo vacío representa un grafo vacío.
+
+El cargador conserva el texto decodificado de cada código, incluidos mayúsculas, espacios y tildes. Un vértice que represente una sede debe coincidir exactamente con `Sede.getCodigo()`. Para un destino debe coincidir con el valor que devuelve `Pedido.getDestino()`, cuyo constructor recorta los extremos con `trim()`. Por ejemplo, el código `S001` y el nombre `Liberia` son identificadores distintos. La configuración de sedes y los pedidos deben usar los códigos adoptados por el archivo.
+
+Los extremos de las conexiones registran automáticamente los vértices únicos. Cada par se registra una vez en ambos sentidos. Los campos desconocidos o repetidos, las conexiones repetidas (también invertidas) y las conexiones de un vértice consigo mismo son errores. Los componentes desconectados se conservan.
+
+- `cargarGrafo(ruta)` lee el archivo, construye el grafo y guarda la ruta de la última carga correcta.
+- `validarArchivo(ruta)` comprueba lectura, esquema y conexiones y devuelve un booleano.
+- `construirGrafo(contenido)` analiza el texto y devuelve un grafo nuevo solo si todo el documento es válido.
+
+El archivo `src/main/resources/rutas.json` es un **ejemplo provisional** con las 15 conexiones registradas en `PruebaDijkstra` y `PruebaDijkstraPedidos`. Liberia–Cañas permanece como componente separado. El enunciado original no está en el repositorio y queda pendiente cotejar el ejemplo con la tabla oficial.
