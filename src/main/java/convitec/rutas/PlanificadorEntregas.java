@@ -1,0 +1,284 @@
+package convitec.rutas;
+
+import convitec.estructuras.ListaEnlazada;
+import convitec.modelo.EstadoPedido;
+import convitec.modelo.Pedido;
+import convitec.pedidos.GestorPedidos;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.temporal.ChronoUnit;
+
+/** Planifica y ejecuta los recorridos de una sede sobre un grafo configurado. */
+public class PlanificadorEntregas {
+
+    private static final LocalTime SALIDA_MANANA = LocalTime.of(11, 0);
+    private static final LocalTime SALIDA_TARDE = LocalTime.of(15, 0);
+
+    private final GrafoDistribucion grafo;
+    private final Dijkstra dijkstra;
+    private final ListaEnlazada<Pedido> pedidosPendientes = new ListaEnlazada<>();
+    private final ListaEnlazada<Pedido> iniciados = new ListaEnlazada<>();
+    private final GestorPedidos gestor;
+    private final String verticeOrigen;
+    private final Clock reloj;
+    private LocalDateTime ultimaSalida;
+    private ListaEnlazada<String> incidencias = new ListaEnlazada<>();
+
+    public PlanificadorEntregas(GrafoDistribucion grafo, GestorPedidos gestor, String verticeOrigen) {
+        this(grafo, gestor, verticeOrigen, Clock.system(ZoneId.of("America/Costa_Rica")));
+    }
+
+    /**
+     * Vincula la sede del gestor con el código exacto del vértice de salida.
+     * El reloj determina la fecha y hora locales de las salidas.
+     */
+    public PlanificadorEntregas(GrafoDistribucion grafo, GestorPedidos gestor, String verticeOrigen, Clock reloj) {
+        if (grafo == null || gestor == null || reloj == null || verticeOrigen == null || verticeOrigen.isBlank()) {
+            throw new IllegalArgumentException("Se requieren grafo, gestor, vértice de origen y reloj.");
+        }
+        this.grafo = grafo;
+        this.dijkstra = new Dijkstra(grafo);
+        this.gestor = gestor;
+        this.verticeOrigen = verticeOrigen;
+        this.reloj = reloj;
+    }
+
+    /** Incorpora un pedido registrado en el gestor de esta sede. */
+    public synchronized void agregarPedido(Pedido pedido) {
+        if (pedido == null || gestor.buscarPedido(pedido.getId()) != pedido) {
+            throw new IllegalArgumentException("Se requiere un pedido registrado en el gestor de la sede.");
+        }
+        if (contiene(pedidosPendientes, pedido)) {
+            throw new IllegalArgumentException("Pedido duplicado: " + pedido.getId());
+        }
+        pedidosPendientes.agregar(pedido);
+    }
+
+    /** Proyecta cero o un recorrido completo para la próxima salida disponible. */
+    public synchronized ListaEnlazada<Entrega> generarRecorrido() {
+        LocalDateTime ahora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
+        LocalDateTime desde = ultimaSalida != null && !ahora.isAfter(ultimaSalida)
+                ? ultimaSalida.plusMinutes(1) : ahora;
+        LocalDateTime manana = desde.toLocalDate().atTime(SALIDA_MANANA);
+        LocalDateTime tarde = desde.toLocalDate().atTime(SALIDA_TARDE);
+        if (!desde.isAfter(manana)) {
+            return planificar(manana);
+        }
+        if (!desde.isAfter(tarde)) {
+            return planificar(tarde);
+        }
+        return planificar(manana.plusDays(1));
+    }
+
+    /** Consulta el primer destino alcanzable desde la sede, o devuelve null. */
+    public synchronized Pedido seleccionarSiguienteDestino() {
+        incidencias = new ListaEnlazada<>();
+        int origen = grafo.buscarIndiceVertice(verticeOrigen);
+        ListaEnlazada<Pedido>[] candidatos = obtenerCandidatos(origen);
+        Parada parada = elegirParada(origen, candidatos, true);
+        return parada == null ? null : candidatos[parada.vertice()].obtener(0);
+    }
+
+    /** Ejecuta una vez la salida correspondiente al minuto local actual. */
+    public synchronized void ejecutarEntregas() {
+        LocalDateTime salida = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
+        LocalTime hora = salida.toLocalTime();
+        if ((!hora.equals(SALIDA_MANANA) && !hora.equals(SALIDA_TARDE))
+                || (ultimaSalida != null && !salida.isAfter(ultimaSalida))) {
+            return;
+        }
+
+        ListaEnlazada<Entrega> recorrido = planificar(salida);
+        ultimaSalida = salida;
+        if (recorrido.estaVacia()) {
+            return;
+        }
+        ListaEnlazada<Pedido> pedidos = recorrido.obtener(0).getPedidos();
+        for (int i = 0; i < pedidos.tamaño(); i++) {
+            ejecutarPedido(pedidos.obtener(i));
+        }
+    }
+
+    /** Copia de las incidencias de la última planificación, selección o ejecución. */
+    public synchronized ListaEnlazada<String> obtenerIncidencias() {
+        ListaEnlazada<String> copia = new ListaEnlazada<>();
+        for (int i = 0; i < incidencias.tamaño(); i++) {
+            copia.agregar(incidencias.obtener(i));
+        }
+        return copia;
+    }
+
+    private ListaEnlazada<Entrega> planificar(LocalDateTime salida) {
+        incidencias = new ListaEnlazada<>();
+        int ubicacion = grafo.buscarIndiceVertice(verticeOrigen);
+        ListaEnlazada<Pedido>[] candidatos = obtenerCandidatos(ubicacion);
+        ListaEnlazada<Entrega> recorridos = new ListaEnlazada<>();
+        if (ubicacion < 0) {
+            return recorridos;
+        }
+
+        ListaEnlazada<String> ruta = new ListaEnlazada<>();
+        ruta.agregar(verticeOrigen);
+        ListaEnlazada<Pedido> pedidosDelRecorrido = new ListaEnlazada<>();
+        int minutos = 0;
+        Parada parada;
+        while ((parada = elegirParada(ubicacion, candidatos, false)) != null) {
+            int tramo = parada.camino().getDistancia();
+            if (tramo > Integer.MAX_VALUE - minutos) {
+                informarRestantes(candidatos, ubicacion);
+                break;
+            }
+            minutos += tramo;
+            ubicacion = parada.vertice();
+            ListaEnlazada<String> camino = parada.camino().getCamino();
+            for (int i = 1; i < camino.tamaño(); i++) {
+                ruta.agregar(camino.obtener(i));
+            }
+            ListaEnlazada<Pedido> grupo = candidatos[ubicacion];
+            for (int i = 0; i < grupo.tamaño(); i++) {
+                pedidosDelRecorrido.agregar(grupo.obtener(i));
+            }
+            candidatos[ubicacion] = null;
+        }
+        if (parada == null) {
+            informarSinRuta(candidatos);
+        }
+        if (!pedidosDelRecorrido.estaVacia()) {
+            String id = "ENT-" + gestor.getCodigoSedeLocal() + "-" + salida;
+            Entrega entrega = new Entrega(id, ruta, salida.toLocalTime(), minutos);
+            for (int i = 0; i < pedidosDelRecorrido.tamaño(); i++) {
+                entrega.agregarPedido(pedidosDelRecorrido.obtener(i));
+            }
+            recorridos.agregar(entrega);
+        }
+        return recorridos;
+    }
+
+    @SuppressWarnings("unchecked")
+    private ListaEnlazada<Pedido>[] obtenerCandidatos(int origen) {
+        ListaEnlazada<Pedido>[] candidatos = (ListaEnlazada<Pedido>[]) new ListaEnlazada<?>[grafo.obtenerCantidadVertices()];
+        if (origen < 0) {
+            incidencias.agregar("Vértice de origen desconocido para la sede "
+                    + gestor.getCodigoSedeLocal() + ": " + verticeOrigen);
+            return candidatos;
+        }
+        for (int i = 0; i < pedidosPendientes.tamaño(); i++) {
+            Pedido pedido = pedidosPendientes.obtener(i);
+            EstadoPedido estado = pedido.getEstado();
+            if (estado == EstadoPedido.ENTREGADO) {
+                continue;
+            }
+            if (estado != EstadoPedido.CONFIRMADO
+                    && !(estado == EstadoPedido.EN_ENTREGA && contiene(iniciados, pedido))) {
+                informar(pedido, "Estado no planificable: " + estado);
+                continue;
+            }
+            int destino = grafo.buscarIndiceVertice(pedido.getDestino());
+            if (destino < 0) {
+                informar(pedido, "Destino desconocido: " + pedido.getDestino());
+                continue;
+            }
+            if (candidatos[destino] == null) {
+                candidatos[destino] = new ListaEnlazada<>();
+            }
+            candidatos[destino].agregar(pedido);
+        }
+        return candidatos;
+    }
+
+    private Parada elegirParada(int origen, ListaEnlazada<Pedido>[] candidatos, boolean informarInalcanzables) {
+        Parada mejor = null;
+        for (int destino = 0; destino < candidatos.length; destino++) {
+            if (candidatos[destino] == null) {
+                continue;
+            }
+            ResultadoDijkstra camino = dijkstra.calcularCamino(origen, destino);
+            if (!camino.esAlcanzable()) {
+                if (informarInalcanzables) {
+                    informarGrupo(candidatos[destino], "Destino inalcanzable con un tiempo representable.");
+                }
+                continue;
+            }
+            // El primer índice gana el empate y el cargador conserva el orden de aparición.
+            if (mejor == null || camino.getDistancia() < mejor.camino().getDistancia()) {
+                mejor = new Parada(destino, camino);
+            }
+        }
+        return mejor;
+    }
+
+    private void ejecutarPedido(Pedido pedido) {
+        synchronized (gestor) {
+            EstadoPedido estado = pedido.getEstado();
+            if (estado == EstadoPedido.ENTREGADO) {
+                return;
+            }
+            if (estado == EstadoPedido.CONFIRMADO) {
+                if (!gestor.iniciarEntrega(pedido.getId())) {
+                    informar(pedido, "El gestor rechazó el inicio de la entrega.");
+                    return;
+                }
+                iniciados.agregar(pedido);
+            } else if (estado != EstadoPedido.EN_ENTREGA || !contiene(iniciados, pedido)) {
+                informar(pedido, "Estado no ejecutable: " + estado);
+                return;
+            }
+
+            if (!gestor.completarEntrega(pedido.getId(), siguienteIdVenta())) {
+                informar(pedido, "El gestor rechazó completar la entrega. Se reintentará en otra salida.");
+            }
+        }
+    }
+
+    private String siguienteIdVenta() {
+        String prefijo = "V-RUTA-" + gestor.getCodigoSedeLocal().trim() + "-";
+        long numero = (long) gestor.getCantidadVentas() + 1;
+        while (gestor.buscarVenta(prefijo + numero) != null) {
+            numero++;
+        }
+        return prefijo + numero;
+    }
+
+    private void informarSinRuta(ListaEnlazada<Pedido>[] candidatos) {
+        informarRestantes(candidatos, -1);
+    }
+
+    private void informarRestantes(ListaEnlazada<Pedido>[] candidatos, int ubicacion) {
+        for (int destino = 0; destino < candidatos.length; destino++) {
+            ListaEnlazada<Pedido> grupo = candidatos[destino];
+            if (grupo == null) {
+                continue;
+            }
+            String motivo = ubicacion >= 0 && dijkstra.calcularCamino(ubicacion, destino).esAlcanzable()
+                    ? "El tiempo acumulado excede el rango admitido."
+                    : "Destino inalcanzable con un tiempo representable.";
+            informarGrupo(grupo, motivo);
+        }
+    }
+
+    private void informarGrupo(ListaEnlazada<Pedido> grupo, String motivo) {
+        for (int i = 0; i < grupo.tamaño(); i++) {
+            Pedido pedido = grupo.obtener(i);
+            informar(pedido, motivo + " Destino: " + pedido.getDestino());
+        }
+    }
+
+    private void informar(Pedido pedido, String motivo) {
+        incidencias.agregar(pedido.getId() + ": " + motivo);
+    }
+
+    private static boolean contiene(ListaEnlazada<Pedido> pedidos, Pedido pedido) {
+        for (int i = 0; i < pedidos.tamaño(); i++) {
+            if (pedidos.obtener(i).getId().equals(pedido.getId())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private record Parada(int vertice, ResultadoDijkstra camino) {
+    }
+}
