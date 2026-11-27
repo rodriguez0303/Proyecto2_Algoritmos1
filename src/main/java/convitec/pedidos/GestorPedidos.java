@@ -106,6 +106,16 @@ public class GestorPedidos {
         return ventas.tamaño();
     }
 
+    // Método que permite consultar una venta registrada en la sede local,
+        // utilizando la posición que ocupa dentro de la lista de ventas.
+    public synchronized Venta obtenerVenta(int indice) {
+
+        // Clase ListaEnlazada, método obtener(int indice).
+            // Busca la venta en la posición indicada y retorna el objeto Venta.
+                // Si el índice no es válido, ListaEnlazada genera una excepción.
+        return ventas.obtener(indice);
+    }
+
     public synchronized Venta buscarVenta(String idVenta) {
         if (idVenta == null || idVenta.isBlank()) {
             return null;
