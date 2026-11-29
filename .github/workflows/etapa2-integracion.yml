@@ -3,10 +3,12 @@ name: ConviTEC - integración Java 21
 on:
   push:
     branches:
-      - integracion-etapa2
+      - development
+      - main
   pull_request:
     branches:
       - development
+      - main
   workflow_dispatch:
 
 permissions:
