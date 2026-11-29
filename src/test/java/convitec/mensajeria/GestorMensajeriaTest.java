@@ -151,6 +151,10 @@ public class GestorMensajeriaTest {
             b.conectar(host, puerto, usuario, clave);
             a.conectar(host, puerto, usuario, clave);
         } catch (Exception e) {
+            // En CI con broker obligatorio, no permitir aprobaciones falsas.
+            if ("true".equalsIgnoreCase(System.getenv("CONVITEC_REQUIERE_RABBITMQ"))) {
+                throw e;
+            }
             System.out.println("OMITIDO: no se pudo conectar a RabbitMQ (" + e.getMessage() + ").");
             System.out.println("         Levante el servidor y vuelva a ejecutar para probar la parte 2.");
             return;
@@ -159,12 +163,16 @@ public class GestorMensajeriaTest {
         verificar("ambos gestores conectados", a.estaConectado() && b.estaConectado());
         verificar("al conectar se envían los pendientes", a.getCantidadPendientes() == 0);
 
-        // Con polling (recibirMensaje) B debe encontrar el mensaje previo.
-        // Se vacían primero restos de ejecuciones anteriores.
+        // RabbitMQ publica de forma asíncrona: basicGet() puede devolver null
+        // justo después de conectar aunque el mensaje ya haya sido enviado.
+        // Esperar hasta 5 segundos, comprobando la cola sin un sleep fijo largo.
         MensajeInventario previo = null;
-        MensajeInventario leido;
-        while ((leido = b.recibirMensaje()) != null) {
-            if ("PREVIO".equals(leido.getCodigoProducto())) {
+        long limite = System.nanoTime() + 5_000_000_000L;
+        while (previo == null && System.nanoTime() < limite) {
+            MensajeInventario leido = b.recibirMensaje();
+            if (leido == null) {
+                Thread.sleep(20);
+            } else if ("PREVIO".equals(leido.getCodigoProducto())) {
                 previo = leido;
             }
         }

@@ -46,6 +46,8 @@ jobs:
             xargs -0 javac -encoding UTF-8 -cp 'lib/*' -d out
       - name: Ejecutar pruebas Java con main
         shell: bash
+        env:
+          CONVITEC_REQUIERE_RABBITMQ: 'true'
         run: |
           set -euo pipefail
           count=0
