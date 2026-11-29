@@ -19,28 +19,77 @@ public class Pedido {
     private Object controlEntrega;
     private final ListaEnlazada<DetallePedido> detalles;
 
+    // true solo si el pedido se reconstruyó desde archivo (Pedido.restaurar).
+    // Permite vincularlo a su gestor aunque ya no esté PENDIENTE (ver vincularGestor).
+    private boolean restaurado;
+
     /**
      * Crea un pedido pendiente, inicialmente sin productos.
      */
     public Pedido(String id, String destino) {
+        this(id, destino, LocalDateTime.now());
+    }
+
+    ////////////////////
+    // Constructor privado con fecha (agregado en Etapa 3 - Persistencia, José).
+    // El público delega aquí con LocalDateTime.now(); restaurar() lo usa con la
+    // fecha original leída del archivo.
+    private Pedido(String id, String destino, LocalDateTime fechaCreacion) {
 
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException(
-                "El identificador no puede estar vacio"
+                    "El identificador no puede estar vacio"
             );
         }
 
         if (destino == null || destino.isBlank()) {
             throw new IllegalArgumentException(
-                "El destino no puede estar vacio"
+                    "El destino no puede estar vacio"
+            );
+        }
+
+        if (fechaCreacion == null) {
+            throw new IllegalArgumentException(
+                    "La fecha de creacion no puede ser null"
             );
         }
 
         this.id = id.trim();
         this.destino = destino.trim();
-        this.fechaCreacion = LocalDateTime.now();
+        this.fechaCreacion = fechaCreacion;
         this.estado = EstadoPedido.PENDIENTE;
         this.detalles = new ListaEnlazada<>();
+    }
+
+    ////////////////////
+    // RESTAURACIÓN DESDE ARCHIVO (agregado en Etapa 3 - Persistencia, José)
+    // Al reiniciar la sede, el pedido debe volver con su fecha y estado
+    // originales. No se repiten las transiciones (PENDIENTE -> CONFIRMADO ->
+    // EN_ENTREGA -> ENTREGADO) porque eso cambiaría la fecha y, en el caso de
+    // ENTREGADO, obligaría a pasar otra vez por la entrega (riesgo de doble venta).
+    // Solo lo usa convitec.persistencia.PersistenciaPedidosVentas.
+    public static Pedido restaurar(String id, String destino, LocalDateTime fechaCreacion,
+                                   EstadoPedido estado, ListaEnlazada<DetallePedido> detallesGuardados) {
+
+        if (fechaCreacion == null || estado == null || detallesGuardados == null) {
+            throw new IllegalArgumentException("Datos incompletos para restaurar el pedido");
+        }
+
+        // El pedido nace PENDIENTE, así agregarDetalle() valida duplicados.
+        Pedido pedido = new Pedido(id, destino, fechaCreacion);
+        for (int i = 0; i < detallesGuardados.tamaño(); i++) {
+            pedido.agregarDetalle(detallesGuardados.obtener(i));
+        }
+
+        // Misma regla que cambiarEstado: un pedido confirmado (o posterior) tiene productos.
+        if (estado != EstadoPedido.PENDIENTE && estado != EstadoPedido.CANCELADO
+                && pedido.detalles.estaVacia()) {
+            throw new IllegalStateException("Un pedido " + estado + " debe tener productos");
+        }
+
+        pedido.estado = estado;
+        pedido.restaurado = true;
+        return pedido;
     }
 
     public String getId() {
@@ -67,13 +116,13 @@ public class Pedido {
 
         if (estado != EstadoPedido.PENDIENTE) {
             throw new IllegalStateException(
-                "Solo se pueden agregar productos a pedidos pendientes"
+                    "Solo se pueden agregar productos a pedidos pendientes"
             );
         }
 
         if (detalle == null) {
             throw new IllegalArgumentException(
-                "El detalle no puede ser null"
+                    "El detalle no puede ser null"
             );
         }
 
@@ -86,7 +135,7 @@ public class Pedido {
                     detalle.getCodigoProducto())) {
 
                 throw new IllegalArgumentException(
-                    "El producto ya existe en el pedido"
+                        "El producto ya existe en el pedido"
                 );
             }
         }
@@ -127,9 +176,13 @@ public class Pedido {
 
     /**
      * Vincula un pedido pendiente con el control privado de su gestor.
+     * Excepción (Etapa 3): un pedido restaurado desde archivo puede vincularse
+     * en cualquier estado, porque al reiniciar ya puede estar CONFIRMADO o
+     * EN_ENTREGA y el gestor nuevo necesita el control para completar la entrega.
      */
     public final synchronized boolean vincularGestor(Object control) {
-        if (control == null || controlEntrega != null || estado != EstadoPedido.PENDIENTE) {
+        if (control == null || controlEntrega != null
+                || (estado != EstadoPedido.PENDIENTE && !restaurado)) {
             return false;
         }
         controlEntrega = control;
@@ -160,7 +213,7 @@ public class Pedido {
 
         if (nuevoEstado == null) {
             throw new IllegalArgumentException(
-                "El estado no puede ser null"
+                    "El estado no puede ser null"
             );
         }
 
@@ -174,12 +227,12 @@ public class Pedido {
 
             case PENDIENTE:
                 permitido = nuevoEstado == EstadoPedido.CONFIRMADO
-                         || nuevoEstado == EstadoPedido.CANCELADO;
+                        || nuevoEstado == EstadoPedido.CANCELADO;
                 break;
 
             case CONFIRMADO:
                 permitido = nuevoEstado == EstadoPedido.EN_ENTREGA
-                         || nuevoEstado == EstadoPedido.CANCELADO;
+                        || nuevoEstado == EstadoPedido.CANCELADO;
                 break;
 
             case EN_ENTREGA:
@@ -194,7 +247,7 @@ public class Pedido {
 
         if (!permitido) {
             throw new IllegalStateException(
-                "Transicion de estado no permitida"
+                    "Transicion de estado no permitida"
             );
         }
 
@@ -202,7 +255,7 @@ public class Pedido {
                 && detalles.estaVacia()) {
 
             throw new IllegalStateException(
-                "No se puede confirmar un pedido sin productos"
+                    "No se puede confirmar un pedido sin productos"
             );
         }
 

@@ -39,7 +39,7 @@ public class GestorPedidos {
 
         if (sedeLocal == null) {
             throw new IllegalArgumentException(
-                "La sede local no puede ser null"
+                    "La sede local no puede ser null"
             );
         }
 
@@ -138,6 +138,126 @@ public class GestorPedidos {
     }
 
 
+    ////////////////////
+    // PERSISTENCIA (agregado en Etapa 3 - Persistencia, José)
+    // GestorArchivos necesita LEER los pedidos, reservas y ventas para guardarlos
+    // y REINYECTARLOS al reiniciar la sede. Las listas internas son privadas, así
+    // que se exponen COPIAS (nadie de afuera puede agregar o quitar elementos) y
+    // métodos de restauración que solo funcionan con el gestor vacío.
+    ////////////////////
+
+    // Copia de la lista de pedidos (mismos objetos, lista nueva). O(n²) por obtener(i).
+    public synchronized ListaEnlazada<Pedido> obtenerPedidos() {
+        return copiar(pedidos);
+    }
+
+    // Copia de la lista de reservas.
+    public synchronized ListaEnlazada<Reserva> obtenerReservas() {
+        return copiar(reservas);
+    }
+
+    // Copia de la lista de ventas.
+    public synchronized ListaEnlazada<Venta> obtenerVentas() {
+        return copiar(ventas);
+    }
+
+    private static <T> ListaEnlazada<T> copiar(ListaEnlazada<T> origen) {
+        ListaEnlazada<T> copia = new ListaEnlazada<>();
+        for (int i = 0; i < origen.tamaño(); i++) {
+            copia.agregar(origen.obtener(i));
+        }
+        return copia;
+    }
+
+    /**
+     * Reinyecta pedidos y reservas leídos de archivo (reconstrucción al iniciar).
+     * Solo se permite con el gestor vacío. Primero valida todo y después agrega,
+     * para no dejar el gestor a medias si los datos vienen mal.
+     */
+    public synchronized void restaurarPedidos(ListaEnlazada<Pedido> pedidosGuardados,
+                                              ListaEnlazada<Reserva> reservasGuardadas) {
+        if (pedidosGuardados == null || reservasGuardadas == null) {
+            throw new IllegalArgumentException("Las listas a restaurar no pueden ser null");
+        }
+        if (!pedidos.estaVacia() || !reservas.estaVacia() || !ventas.estaVacia()) {
+            throw new IllegalStateException("Solo se puede restaurar un gestor vacío");
+        }
+
+        // Validación: ids de pedido únicos.
+        for (int i = 0; i < pedidosGuardados.tamaño(); i++) {
+            String id = pedidosGuardados.obtener(i).getId();
+            for (int j = i + 1; j < pedidosGuardados.tamaño(); j++) {
+                if (pedidosGuardados.obtener(j).getId().equals(id)) {
+                    throw new IllegalArgumentException("Pedido repetido: " + id);
+                }
+            }
+        }
+
+        // Validación: cada reserva tiene id único y su pedido existe.
+        for (int i = 0; i < reservasGuardadas.tamaño(); i++) {
+            Reserva r = reservasGuardadas.obtener(i);
+            if (buscarEn(pedidosGuardados, r.getIdPedido()) == null) {
+                throw new IllegalArgumentException("La reserva " + r.getId() + " no tiene pedido");
+            }
+            for (int j = i + 1; j < reservasGuardadas.tamaño(); j++) {
+                if (reservasGuardadas.obtener(j).getId().equals(r.getId())) {
+                    throw new IllegalArgumentException("Reserva repetida: " + r.getId());
+                }
+            }
+        }
+
+        // Inserción: se vincula cada pedido a este gestor igual que en registrarPedido.
+        for (int i = 0; i < pedidosGuardados.tamaño(); i++) {
+            Pedido pedido = pedidosGuardados.obtener(i);
+            if (!pedido.vincularGestor(controlEntrega)) {
+                throw new IllegalStateException("El pedido " + pedido.getId() + " ya pertenece a otro gestor");
+            }
+            pedidos.agregar(pedido);
+        }
+        for (int i = 0; i < reservasGuardadas.tamaño(); i++) {
+            reservas.agregar(reservasGuardadas.obtener(i));
+        }
+    }
+
+    /**
+     * Reinyecta el historial de ventas. Debe llamarse después de restaurarPedidos.
+     * Mantiene la regla de una sola venta por pedido (no hay doble venta al reiniciar).
+     */
+    public synchronized void restaurarVentas(ListaEnlazada<Venta> ventasGuardadas) {
+        if (ventasGuardadas == null) {
+            throw new IllegalArgumentException("La lista de ventas no puede ser null");
+        }
+        if (!ventas.estaVacia()) {
+            throw new IllegalStateException("Las ventas ya fueron restauradas");
+        }
+
+        for (int i = 0; i < ventasGuardadas.tamaño(); i++) {
+            Venta v = ventasGuardadas.obtener(i);
+            if (buscarPedido(v.getIdPedido()) == null) {
+                throw new IllegalArgumentException("La venta " + v.getId() + " no tiene pedido");
+            }
+            for (int j = i + 1; j < ventasGuardadas.tamaño(); j++) {
+                Venta otra = ventasGuardadas.obtener(j);
+                if (otra.getId().equals(v.getId()) || otra.getIdPedido().equals(v.getIdPedido())) {
+                    throw new IllegalArgumentException("Venta duplicada: " + v.getId());
+                }
+            }
+        }
+
+        for (int i = 0; i < ventasGuardadas.tamaño(); i++) {
+            ventas.agregar(ventasGuardadas.obtener(i));
+        }
+    }
+
+    private static Pedido buscarEn(ListaEnlazada<Pedido> lista, String id) {
+        for (int i = 0; i < lista.tamaño(); i++) {
+            if (lista.obtener(i).getId().equals(id)) {
+                return lista.obtener(i);
+            }
+        }
+        return null;
+    }
+
     /**
      * Confirma un pedido reservando todos sus productos
      * en el inventario de la sede local.
@@ -172,7 +292,7 @@ public class GestorPedidos {
 
             // Intentar reservar las unidades.
             boolean reservado = inventario.reservarProducto(
-                codigo, cantidad
+                    codigo, cantidad
             );
 
             if (!reservado) {
@@ -185,12 +305,12 @@ public class GestorPedidos {
 
             // Registrar la reserva realizada.
             Reserva reserva = new Reserva(
-                "RES-" + pedido.getId() + "-" + (i + 1),
-                pedido.getId(),
-                codigo,
-                sedeLocal.getCodigo(),
-                sedeLocal.getCodigo(),
-                cantidad
+                    "RES-" + pedido.getId() + "-" + (i + 1),
+                    pedido.getId(),
+                    codigo,
+                    sedeLocal.getCodigo(),
+                    sedeLocal.getCodigo(),
+                    cantidad
             );
 
             temporales.agregar(reserva);
@@ -227,7 +347,7 @@ public class GestorPedidos {
 
         if (pedido == null
                 || (pedido.getEstado() != EstadoPedido.PENDIENTE
-                    && pedido.getEstado() != EstadoPedido.CONFIRMADO)) {
+                && pedido.getEstado() != EstadoPedido.CONFIRMADO)) {
             return false;
         }
 
@@ -294,7 +414,7 @@ public class GestorPedidos {
                 return false;
             }
             return pedido.completarEntregaConVenta(controlEntrega, codigoVenta, sedeLocal.getCodigo(),
-                venta -> ventas.agregarSi(venta, () -> descontarEntrega(inventario, pedido, venta)));
+                    venta -> ventas.agregarSi(venta, () -> descontarEntrega(inventario, pedido, venta)));
         }
     }
 
@@ -379,7 +499,7 @@ public class GestorPedidos {
     private boolean haySaldoReservado(Inventario inventario, String codigoProducto) {
         int reservadas = inventario.consultarCantidadReservada(codigoProducto);
         return saldoRequerido(codigoProducto) <= reservadas
-            && reservadas <= inventario.consultarCantidadTotal(codigoProducto);
+                && reservadas <= inventario.consultarCantidadTotal(codigoProducto);
     }
 
     private long saldoRequerido(String codigoProducto) {
@@ -402,7 +522,7 @@ public class GestorPedidos {
             if (reserva.getIdPedido().equals(idPedido)
                     && reserva.getEstado() == Reserva.EstadoReserva.CONFIRMADA) {
                 inventario.liberarReserva(
-                    reserva.getCodigoProducto(), reserva.getCantidad()
+                        reserva.getCodigoProducto(), reserva.getCantidad()
                 );
                 reserva.cancelar();
             }
@@ -422,8 +542,8 @@ public class GestorPedidos {
             Reserva reserva = temporales.obtener(i);
 
             inventario.liberarReserva(
-                reserva.getCodigoProducto(),
-                reserva.getCantidad()
+                    reserva.getCodigoProducto(),
+                    reserva.getCantidad()
             );
 
             reserva.cancelar();

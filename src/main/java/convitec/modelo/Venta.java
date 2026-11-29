@@ -46,9 +46,49 @@ public final class Venta {
         for (int i = 0; i < cantidadDetalles; i++) {
             DetallePedido detalle = pedido.getDetalle(i);
             detalles.agregar(new DetallePedido(
-                detalle.getCodigoProducto(),
-                detalle.getCantidad(),
-                detalle.getPrecioUnitario()
+                    detalle.getCodigoProducto(),
+                    detalle.getCantidad(),
+                    detalle.getPrecioUnitario()
+            ));
+        }
+
+        this.total = calcularTotal();
+    }
+
+    ////////////////////
+    // RESTAURACIÓN DESDE ARCHIVO (agregado en Etapa 3 - Persistencia, José)
+    // El constructor público exige un Pedido ENTREGADO y usa la fecha actual.
+    // Al reiniciar la sede se necesita reconstruir la venta TAL COMO SE GUARDÓ
+    // (mismo id, misma fecha, mismos detalles), sin volver a pasar por la entrega.
+    // Solo lo usa convitec.persistencia.PersistenciaPedidosVentas.
+    public static Venta restaurar(String id, String idPedido, String codigoSede,
+                                  LocalDateTime fecha, ListaEnlazada<DetallePedido> detalles) {
+        return new Venta(id, idPedido, codigoSede, fecha, detalles);
+    }
+
+    private Venta(String id, String idPedido, String codigoSede,
+                  LocalDateTime fecha, ListaEnlazada<DetallePedido> detallesGuardados) {
+        this.id = validarTexto(id, "El identificador de venta");
+        this.idPedido = validarTexto(idPedido, "El identificador de pedido");
+        this.codigoSede = validarTexto(codigoSede, "El código de sede");
+
+        if (fecha == null) {
+            throw new IllegalArgumentException("La fecha de la venta no puede ser null");
+        }
+        if (detallesGuardados == null || detallesGuardados.estaVacia()) {
+            throw new IllegalArgumentException("La venta debe tener productos");
+        }
+
+        this.fecha = fecha;
+        this.detalles = new ListaEnlazada<>();
+
+        // Se copian los detalles para que la venta no comparta la lista.
+        for (int i = 0; i < detallesGuardados.tamaño(); i++) {
+            DetallePedido detalle = detallesGuardados.obtener(i);
+            detalles.agregar(new DetallePedido(
+                    detalle.getCodigoProducto(),
+                    detalle.getCantidad(),
+                    detalle.getPrecioUnitario()
             ));
         }
 
