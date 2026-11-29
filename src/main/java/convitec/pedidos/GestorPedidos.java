@@ -102,8 +102,24 @@ public class GestorPedidos {
         return pedidos.tamaño();
     }
 
+    // Permite consultar un pedido mediante su posicion,utilizando la lista enlazada de pedidos
+    public synchronized Pedido obtenerPedido(int indice) {
+
+        // Clase ListaEnlazada, metodo obtener(int indice).
+        return pedidos.obtener(indice);
+    }
+
     public synchronized int getCantidadVentas() {
         return ventas.tamaño();
+    }
+
+    // Método que permite consultar una venta registrada en la sede local,
+        // utilizando la posición que ocupa dentro de la lista de ventas.
+    public synchronized Venta obtenerVenta(int indice) {
+
+        // Clase ListaEnlazada, método obtener(int indice).
+            // Busca la venta en la posición indicada y retorna el objeto Venta.
+        return ventas.obtener(indice);
     }
 
     public synchronized Venta buscarVenta(String idVenta) {

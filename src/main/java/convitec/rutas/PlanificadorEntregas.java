@@ -45,6 +45,37 @@ public class PlanificadorEntregas {
         this.verticeOrigen = verticeOrigen;
         this.reloj = reloj;
     }
+    // Permite verificar si existe una ruta entre la sede de origen
+    // y el destino solicitado por el cliente
+    // antes de confirmar el pedido y reservar los productos.
+    public synchronized boolean validarDestino(String destino) {
+
+        // Verifica que el destino recibido no sea nulo ni se encuentre vacío.
+        if (destino == null || destino.isBlank()) {
+            return false;
+        }
+
+        // Clase GrafoDistribucion, método buscarIndiceVertice():
+        // obtiene la posición del vértice correspondiente a la sede de origen.
+        int origen = grafo.buscarIndiceVertice(verticeOrigen);
+
+        // Clase GrafoDistribucion, método buscarIndiceVertice():
+        // obtiene la posición del vértice correspondiente al destino solicitado por el cliente.
+        int indiceDestino = grafo.buscarIndiceVertice(destino);
+
+        // Verifica que la sede de origen y el destino solicitado están en el grafo
+        if (origen < 0 || indiceDestino < 0) {
+            return false;
+        }
+
+        // Clase Dijkstra, método calcularCamino():
+        // calcula la ruta de menor tiempo de traslado entre el origen y destino
+        ResultadoDijkstra resultado = dijkstra.calcularCamino(origen, indiceDestino);
+
+        // Clase ResultadoDijkstra, método esAlcanzable():
+        // retorna true si existe una ruta hacia el destino
+        return resultado.esAlcanzable();
+    }
 
     /** Incorpora un pedido registrado en el gestor de esta sede. */
     public synchronized void agregarPedido(Pedido pedido) {
