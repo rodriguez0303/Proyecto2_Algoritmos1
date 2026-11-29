@@ -1,0 +1,76 @@
+name: ConviTEC - integración Java 21
+
+on:
+  push:
+    branches:
+      - development
+      - main
+  pull_request:
+    branches:
+      - development
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compilar-y-probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    services:
+      rabbitmq:
+        image: rabbitmq:3-management
+        ports:
+          - 5672:5672
+        options: >-
+          --health-cmd "rabbitmq-diagnostics -q ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 12
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+      - name: Instalar Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Compilar producción y pruebas
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          find src/main/java src/test/java -name '*.java' -print0 |
+            xargs -0 javac -encoding UTF-8 -cp 'lib/*' -d out
+      - name: Ejecutar pruebas Java con main
+        shell: bash
+        env:
+          CONVITEC_REQUIERE_RABBITMQ: 'true'
+        run: |
+          set -euo pipefail
+          count=0
+          fail=0
+          while IFS= read -r -d '' file; do
+            if ! grep -Eq 'public[[:space:]]+static[[:space:]]+void[[:space:]]+main[[:space:]]*\(' "$file"; then
+              continue
+            fi
+            pkg="$(sed -nE 's/^[[:space:]]*package[[:space:]]+([A-Za-z0-9_.]+)[[:space:]]*;.*/\1/p' "$file" | head -n 1)"
+            name="$(basename "$file" .java)"
+            if [ -n "$pkg" ]; then cls="$pkg.$name"; else cls="$name"; fi
+            count=$((count + 1))
+            echo "::group::Test $cls"
+            if timeout 90s java -cp 'out:lib/*' "$cls" >/tmp/convitec-test.log 2>&1; then
+              tail -n 9 /tmp/convitec-test.log
+              echo "OK $cls"
+            else
+              tail -n 90 /tmp/convitec-test.log
+              echo "::error::Falló $cls"
+              fail=$((fail + 1))
+            fi
+            echo "::endgroup::"
+          done < <(find src/test/java -name '*.java' -print0)
+          echo "Ejecutadas: $count; fallidas: $fail"
+          test "$count" -gt 0
+          test "$fail" -eq 0
