@@ -76,6 +76,10 @@ import java.nio.file.Files;
     // Permite obtener la ruta de los archivos de la sede.
 import java.nio.file.Path;
 
+// Clase CoordinadorReservas.
+    // Permite coordinar las reservas de productos entre las diferentes sedes de ConviTEC.
+import convitec.coordinacion.CoordinadorReservas;
+
 // Clase encargada de inicializar los componentes de la sede,
     // cargar la informacion almacenada de transacciones anteriores
         // y preparar los servicios necesarios para su funcionamiento.
@@ -126,6 +130,10 @@ public class InicializadorSede {
     // Clase InventarioGlobal.
         // Encargado de consultar y sincronizar la disponibilidad de productos entre sedes.
     private InventarioGlobal inventarioGlobal;
+
+    // Clase CoordinadorReservas.
+        // Permite gestionar la coordinación de las reservas de productos entre las diferentes sedes.
+    private CoordinadorReservas coordinadorReservas;
 
     // Clase ServicioWeb.
         // Almacena la  comunicación de la interfaz web con los servicios de la sede.
@@ -252,13 +260,28 @@ public class InicializadorSede {
             // Inicia la recepción de mensajes enviados por las otras sedes mediante RabbitMQ.
             gestorMensajeria.iniciarEscucha();
 
-            // 12. SINCRONIZACIÓN DEL INVENTARIO GLOBAL
+            // 12. INICIALIZACIÓN DEL COORDINADOR DE RESERVAS
+                // Clase CoordinadorReservas, constructor CoordinadorReservas().
+                    // Se inicializa el coordinador utilizando el gestor de pedidos,
+                        // el inventario global y el gestor de mensajería.
+            coordinadorReservas = new CoordinadorReservas(
+                    gestorPedidos,
+                    inventarioGlobal,
+                    gestorMensajeria
+            );
 
-            // Clase InicializadorSede, método sincronizarInventarioGlobal().
-            // Solicita la sincronización del inventario global para la disponibilidad de los productos.
+            // 13. CONFIGURACIÓN DE LA VALIDACIÓN DE RUTAS
+                // Clase CoordinadorReservas, método configurarValidacionRuta().
+                    // Permite verificar que el destino de un pedido sea alcanzable
+                        // antes de realizar las reservas de productos.
+            coordinadorReservas.configurarValidacionRuta(planificador);
+
+            // 14. SINCRONIZACIÓN DEL INVENTARIO GLOBAL
+                // Clase InicializadorSede, método sincronizarInventarioGlobal().
+                    // Solicita la sincronización del inventario global para la disponibilidad de los productos.
             sincronizarInventarioGlobal();
 
-            // 13. INICIALIZACIÓN DEL SERVICIO WEB
+            // 15. INICIALIZACIÓN DEL SERVICIO WEB
             // Clase ServicioWeb, constructor ServicioWeb().
                 // Se inicializa el servicio web utilizando
             servicioWeb = new ServicioWeb(
@@ -271,7 +294,7 @@ public class InicializadorSede {
                                             planificador
                                     );
 
-            // 14. ACTUALIZACIÓN DEL ESTADO DE LA SEDE
+            // 16. ACTUALIZACIÓN DEL ESTADO DE LA SEDE
                 // Se establece el estado de la sede en true,
             iniciada = true;
 
@@ -312,8 +335,8 @@ public class InicializadorSede {
     }
 
     //**********************************************************************
-// MÉTODO RECUPERAR DATOS
-//**********************************************************************
+    // MÉTODO RECUPERAR DATOS
+    //**********************************************************************
 
     // Permite cargar la informacion almacenada del catalogo, inventario,
         // pedidos, reservas y ventas de la sede.
@@ -540,28 +563,35 @@ public class InicializadorSede {
     public void sincronizarInventarioGlobal() {
 
         // Se verifica que los objetos GestorMensajeria
-        // e InventarioGlobal hayan sido inicializados.
+            // e InventarioGlobal hayan sido inicializados.
         if (gestorMensajeria == null || inventarioGlobal == null) {
 
             throw new IllegalStateException(
-                    "No se ha inicializado la comunicacion entre sedes");
+                    "No se ha inicializado la comunicación entre sedes");
         }
 
-        // Clase GestorMensajeria, metodo estaConectado().
-            // Se verifica que exista una conexion con RabbitMQ
-                // antes de solicitar la sincronizacion del inventario.
+        // Se verifica que el coordinador de reservas haya sido inicializado correctamente.
+        if (coordinadorReservas == null) {
+
+            throw new IllegalStateException(
+                    "No se ha inicializado el coordinador de reservas.");
+        }
+
+        // Clase GestorMensajeria, método estaConectado().
+            // Se verifica que exista una conexión con RabbitMQ
+                // antes de solicitar la sincronización del inventario.
         if (!gestorMensajeria.estaConectado()) {
 
             throw new IllegalStateException(
                     "No existe una conexión con RabbitMQ");
         }
 
-        // Clase InventarioGlobal, metodo sincronizar().
-            // Envía la disponibilidad de los productos de la sede local
-                // y solicita la informacion disponible de las otras sedes.
-        inventarioGlobal.sincronizar();
+        // Clase CoordinadorReservas, método getAbastecimiento().
+        // Clase CoordinadorAbastecimiento, método actualizarInventarioRemoto().
+            // Solicita la actualización de la disponibilidad
+             // de los productos entre las diferentes sedes.
+        coordinadorReservas.getAbastecimiento().actualizarInventarioRemoto();
     }
-
 
     //**********************************************************************
     // MÉTODOS GETTERS
@@ -598,6 +628,14 @@ public class InicializadorSede {
             // y sincronizar el inventario entre las diferentes sedes.
     public InventarioGlobal getInventarioGlobal() {
         return inventarioGlobal;
+    }
+
+    // Clase InicializadorSede, método getCoordinadorReservas().
+        // Permite acceder al coordinador de reservas
+            // para gestionar las operaciones entre las diferentes sedes.
+    public CoordinadorReservas getCoordinadorReservas() {
+
+        return coordinadorReservas;
     }
 
     // Clase InicializadorSede, método getServicioWeb().
