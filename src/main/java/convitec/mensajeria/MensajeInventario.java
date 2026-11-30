@@ -40,7 +40,12 @@ public class MensajeInventario {
 
         // Una sede comunica cuántas unidades disponibles tiene de un producto
         // para que las demás actualicen su copia del inventario global.
-        SINCRONIZACION
+        SINCRONIZACION,
+
+        // (Etapa 4) La sede que pidió una RESERVA confirma el pedido y le
+        // ordena a la sede dueña rebajar definitivamente esas unidades
+        // reservadas (traslado de mercancía antes del despacho).
+        DESCUENTO
     }
 
     ////////////////////////////////////////////////////////////
@@ -164,9 +169,10 @@ public class MensajeInventario {
 
         switch (tipo) {
 
-            // Una reserva o una liberación de 0 unidades no tiene sentido.
+            // Una reserva, liberación o descuento de 0 unidades no tiene sentido.
             case RESERVA:
             case LIBERACION:
+            case DESCUENTO:
                 if (codigo == null) {
                     throw new IllegalArgumentException(
                             tipo + " requiere el código del producto.");
