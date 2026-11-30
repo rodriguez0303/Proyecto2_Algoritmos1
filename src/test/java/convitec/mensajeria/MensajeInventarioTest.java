@@ -79,7 +79,7 @@ public class MensajeInventarioTest {
                 todos = false;
             }
         }
-        verificar("los 7 tipos se serializan", todos);
+        verificar("todos los tipos se serializan", todos);
     }
 
     ////////////////////////////////////////////////////////////
