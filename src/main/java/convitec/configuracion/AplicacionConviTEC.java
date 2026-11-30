@@ -170,7 +170,15 @@ public class AplicacionConviTEC {
         GestorMensajeria gestorMensajeria =
                 inicializador.getGestorMensajeria();
 
-        // 4. CIERRE DE LA COMUNICACIÓN ENTRE SEDES
+        // 4. CANCELACIÓN DE LAS RESERVAS PENDIENTES
+            // Clase InicializadorSede, método getCoordinadorReservas().
+                // Clase CoordinadorReservas, método cancelarPendientes().
+                    // Se cancelan las reservas pendientes antes de cerrar
+                        // la comunicación entre las diferentes sedes.
+        inicializador.getCoordinadorReservas().cancelarPendientes();
+
+
+        // 5. CIERRE DE LA COMUNICACIÓN ENTRE SEDES
             // Clase GestorMensajeria, método cerrar().
                 // Se solicita el cierre de la conexión con RabbitMQ
                     // antes de guardar la información de la sede,
@@ -178,7 +186,7 @@ public class AplicacionConviTEC {
         gestorMensajeria.cerrar();
 
 
-        // 5. ALMACENAMIENTO DEL CATÁLOGO DE PRODUCTOS
+        // 6. ALMACENAMIENTO DEL CATÁLOGO DE PRODUCTOS
             // Clase InicializadorSede, método getCatalogo().
             // Clase GestorArchivos, método guardarCatalogo().
                 // Se obtiene el catálogo AVL de la sede y se guarda
@@ -186,14 +194,14 @@ public class AplicacionConviTEC {
         gestorArchivos.guardarCatalogo(inicializador.getCatalogo());
 
 
-        // 6. ALMACENAMIENTO DE LA INFORMACIÓN DE LA SEDE
+        // 7. ALMACENAMIENTO DE LA INFORMACIÓN DE LA SEDE
             // Clase GestorArchivos, método guardarTodo().
                 // Se guarda la información correspondiente al inventario, pedidos, reservas y ventas
                     // mediante sus respectivos archivos TXT.
         gestorArchivos.guardarTodo();
 
 
-        // 7. ACTUALIZACIÓN DEL ESTADO DE LA APLICACIÓN
+        // 8. ACTUALIZACIÓN DEL ESTADO DE LA APLICACIÓN
             // Se establece el estado en false una vez que
                 // se ha cerrado la comunicación y guardado correctamente la información de la sede.
         enFuncionamiento = false;
@@ -206,7 +214,7 @@ public class AplicacionConviTEC {
             // para permitir la creación de nuevos componentes cuando se vuelva a iniciar la sede.
         inicializador = null;
 
-        // 8. CONFIRMACIÓN DEL CIERRE DE LA APLICACIÓN
+        // 9. CONFIRMACIÓN DEL CIERRE DE LA APLICACIÓN
 
         // Se informa que la información de la sede
         // se ha guardado y que ConviTEC ha finalizado.
