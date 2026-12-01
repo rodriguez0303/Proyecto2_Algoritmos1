@@ -7,6 +7,8 @@ import convitec.modelo.Sede;
 // Clase ServicioWeb.
     // Permite acceder a las operaciones de la sede desde la interfaz web.
 import convitec.web.ServicioWeb;
+import convitec.web.ServidorWeb;
+import java.io.IOException;
 
 // Clase GestorArchivos.
     // Permite guardar la información de la sede en archivos TXT.
@@ -47,6 +49,10 @@ public class AplicacionConviTEC {
         // Almacena los servicios que permiten realizar
             // las operaciones de la sede desde la interfaz web.
     private ServicioWeb servicioWeb;
+
+    // Servidor HTTP que expone el panel web de esta sede. Es opcional para
+    // conservar las pruebas e integraciones Java directas ya existentes.
+    private ServidorWeb servidorHttp;
 
     // Identifica si ConviTEC se encuentra en funcionamiento.
     private boolean enFuncionamiento;
@@ -157,6 +163,10 @@ public class AplicacionConviTEC {
                     "ConviTEC no se encuentra en funcionamiento.");
         }
 
+        // El acceso HTTP debe cerrarse ANTES de cerrar RabbitMQ o guardar
+        // archivos, para impedir nuevos pedidos durante el apagado.
+        detenerServidorWeb();
+
         // 2. OBTENCIÓN DEL GESTOR DE ARCHIVOS
             // Se obtiene el gestor encargado de guardar
                 // la información de la sede en archivos TXT.
@@ -229,6 +239,44 @@ public class AplicacionConviTEC {
         System.out.println("========================================");
     }
 
+
+    /**
+     * Arranca el servidor HTTP cuando la sede ya inicializó todos sus
+     * gestores. Separarlo de iniciar() conserva compatibilidad con los
+     * consumidores Java y las pruebas existentes que no necesitan HTTP.
+     */
+    public synchronized void iniciarServidorWeb() {
+        if (!enFuncionamiento || servicioWeb == null) {
+            throw new IllegalStateException("Primero debe iniciar la sede");
+        }
+        if (servidorHttp != null) {
+            throw new IllegalStateException("El servidor HTTP ya está iniciado");
+        }
+        ServidorWeb nuevo = new ServidorWeb(config.getPuertoWeb(), "/", servicioWeb);
+        try {
+            nuevo.iniciar();
+            servidorHttp = nuevo;
+        } catch (IOException e) {
+            throw new IllegalStateException("No se pudo abrir el puerto HTTP "
+                    + config.getPuertoWeb(), e);
+        }
+    }
+
+    /** Detención idempotente del HTTP; no modifica los objetos del dominio. */
+    public synchronized void detenerServidorWeb() {
+        if (servidorHttp != null) {
+            servidorHttp.detener();
+            servidorHttp = null;
+        }
+    }
+
+    /** Puerto configurado para la sede mientras el servidor HTTP está activo. */
+    public synchronized int obtenerPuertoServidorWeb() {
+        if (servidorHttp == null) {
+            throw new IllegalStateException("El servidor HTTP no está iniciado");
+        }
+        return servidorHttp.getPuerto();
+    }
 
     //**********************************************************************
     // MÉTODO OBTENER SERVICIO WEB
@@ -328,28 +376,25 @@ public class AplicacionConviTEC {
                     // Se inicia ConviTEC utilizando los parámetros de configuración
             aplicacion.iniciar();
 
-            // 6. ESPERA DE LA INSTRUCCIÓN DE CIERRE
-                // Clase Scanner, constructor Scanner().
-                 // Permite mantener ConviTEC en funcionamiento
-                        // hasta recibir la instrucción de cierre desde la consola.
-            Scanner entrada = new Scanner(System.in);
+            // El servicio de Luis ya quedó preparado por InicializadorSede.
+            // Se expone mediante el servidor HTTP de José Miguel para que
+            // el dependiente pueda abrir el navegador de la sede.
+            try {
+                aplicacion.iniciarServidorWeb();
+                System.out.println("Panel de la sede: http://localhost:"
+                        + aplicacion.obtenerPuertoServidorWeb() + "/");
 
-            System.out.println();
-            System.out.println(
-                    "Presione Enter para finalizar ConviTEC.");
-
-            // Clase Scanner, métodos hasNextLine() y nextLine().
-                // Se espera la instrucción de cierre
-                    // proporcionada desde la consola.
-            if (entrada.hasNextLine()) {
-                entrada.nextLine();
+                // La aplicación se mantiene activa hasta que se pulse Enter.
+                Scanner entrada = new Scanner(System.in);
+                System.out.println("Presione Enter para finalizar ConviTEC.");
+                if (entrada.hasNextLine()) {
+                    entrada.nextLine();
+                }
+            } finally {
+                // También cierra HTTP y RabbitMQ y guarda los cinco archivos.
+                // Garantiza el apagado aun si abrir el puerto web falla.
+                aplicacion.detener();
             }
-
-
-            // 7. CIERRE DE LA APLICACIÓN
-                // Clase AplicacionConviTEC, método detener().
-                    // Se guarda la información de la sede y se finaliza su comunicación con RabbitMQ.
-            aplicacion.detener();
 
         } catch (NumberFormatException e) {
 
