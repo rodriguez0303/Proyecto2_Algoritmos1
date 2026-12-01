@@ -68,6 +68,8 @@ public final class ControladorWeb {
                 case "/api/estadisticas" -> soloGet(req, () -> consultarEstadisticas(req));
                 default -> RespuestaWeb.error(404, "Ruta no encontrada");
             };
+        } catch (CuerpoDemasiadoGrande e) {
+            return RespuestaWeb.error(413, "El formulario supera los 16 KiB permitidos");
         } catch (IllegalArgumentException e) {
             return RespuestaWeb.error(400, e.getMessage());
         } catch (IOException e) {
