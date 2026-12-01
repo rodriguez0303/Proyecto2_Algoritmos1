@@ -202,7 +202,14 @@ public class InventarioGlobal {
 
         // Se llama a la clase Inventario, método reservarProducto(), que
         // devuelve false si no existe el producto o no alcanza.
-        boolean reservado = sedeLocal.getInventario().reservarProducto(p, c);
+        // (Etapa 4) Se bloquea el inventario local mientras se modifica, porque
+        // GestorPedidos y CoordinadorReservas también lo cambian desde
+        // otros hilos. Orden de bloqueo: InventarioGlobal -> Inventario.
+        boolean reservado;
+        Inventario inventario = sedeLocal.getInventario();
+        synchronized (inventario) {
+            reservado = inventario.reservarProducto(p, c);
+        }
 
         if (reservado) {
             sincronizarProducto(p);
@@ -289,7 +296,10 @@ public class InventarioGlobal {
             if (sede == sedeLocal) {
                 // Se llama a la clase Inventario, método liberarReserva(),
                 // que valida que no se libere más de lo reservado.
-                sedeLocal.getInventario().liberarReserva(p, c);
+                Inventario inventario = sedeLocal.getInventario();
+                synchronized (inventario) {
+                    inventario.liberarReserva(p, c);
+                }
                 sincronizarProducto(p);
                 return;
             }
@@ -372,6 +382,10 @@ public class InventarioGlobal {
                 atenderLiberacion(m);
                 break;
 
+            case DESCUENTO:
+                atenderDescuento(m);
+                break;
+
             default:
                 break;
         }
@@ -410,8 +424,11 @@ public class InventarioGlobal {
     // producto y la cantidad por si hay que compensar.
     private synchronized void atenderReserva(MensajeInventario m) {
 
-        boolean reservado = sedeLocal.getInventario()
-                .reservarProducto(m.getCodigoProducto(), m.getCantidad());
+        boolean reservado;
+        Inventario inventario = sedeLocal.getInventario();
+        synchronized (inventario) {
+            reservado = inventario.reservarProducto(m.getCodigoProducto(), m.getCantidad());
+        }
 
         TipoMensaje respuesta = reservado ? TipoMensaje.CONFIRMACION : TipoMensaje.RECHAZO;
 
@@ -456,12 +473,37 @@ public class InventarioGlobal {
     // Otra sede pide liberar unidades que reservó aquí.
     private synchronized void atenderLiberacion(MensajeInventario m) {
         try {
-            sedeLocal.getInventario().liberarReserva(m.getCodigoProducto(), m.getCantidad());
+            Inventario inventario = sedeLocal.getInventario();
+            synchronized (inventario) {
+                inventario.liberarReserva(m.getCodigoProducto(), m.getCantidad());
+            }
             sincronizarProducto(m.getCodigoProducto());
         } catch (IllegalArgumentException e) {
             // Producto inexistente o más unidades de las reservadas: se
             // registra el problema, pero la sede no se cae.
             System.err.println("[" + sedeLocal.getCodigo() + "] Liberación rechazada: "
+                    + m + ". Causa: " + e.getMessage());
+        }
+    }
+
+    ////////////////////////////////////////////////////////////
+
+    // (Etapa 4) Otra sede confirmó un pedido que usa unidades que reservó
+    // aquí: se rebajan definitivamente (salen hacia la otra sede).
+    // descontarReserva() baja el total y lo reservado a la vez, así que
+    // las unidades disponibles no cambian; aun así se sincroniza para que
+    // las réplicas tengan el valor más reciente.
+    private synchronized void atenderDescuento(MensajeInventario m) {
+        try {
+            Inventario inventario = sedeLocal.getInventario();
+            synchronized (inventario) {
+                inventario.descontarReserva(m.getCodigoProducto(), m.getCantidad());
+            }
+            sincronizarProducto(m.getCodigoProducto());
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            // Más unidades de las reservadas o producto inexistente: se
+            // registra el problema, pero la sede no se cae.
+            System.err.println("[" + sedeLocal.getCodigo() + "] Descuento rechazado: "
                     + m + ". Causa: " + e.getMessage());
         }
     }
@@ -529,6 +571,57 @@ public class InventarioGlobal {
             }
         }
         return null;
+    }
+
+    ////////////////////////////////////////////////////////////
+
+    // (Etapa 4) Método que rebaja definitivamente c unidades RESERVADAS del
+    // producto p en la sede s. Lo usa CoordinadorAbastecimiento cuando
+    // un pedido que tomó unidades de varias sedes queda confirmado.
+    //  - Sede local: se descuenta directamente del inventario real.
+    //  - Sede remota: se envía un DESCUENTO; la sede dueña es la única que
+    //     modifica su inventario (requisito 14 del enunciado).
+    public void descontarEnSede(String s, String p, int c) {
+
+        if (c <= 0) {
+            throw new IllegalArgumentException("La cantidad a descontar debe ser mayor que cero.");
+        }
+        if (p == null || p.isBlank()) {
+            throw new IllegalArgumentException("El código del producto no es válido.");
+        }
+
+        synchronized (this) {
+            Sede sede = buscarSede(s);
+            if (sede == null) {
+                throw new IllegalArgumentException("La sede " + s + " no está registrada.");
+            }
+
+            if (sede == sedeLocal) {
+                Inventario inventario = sedeLocal.getInventario();
+                synchronized (inventario) {
+                    inventario.descontarReserva(p, c);
+                }
+                sincronizarProducto(p);
+                return;
+            }
+        }
+
+        gestor.enviarMensaje(new MensajeInventario(
+                TipoMensaje.DESCUENTO, sedeLocal.getCodigo(), s, p, c, ""));
+    }
+
+    ////////////////////////////////////////////////////////////
+
+    // (Etapa 4) Método que devuelve los códigos de todas las sedes conocidas.
+    // La sede local siempre va en la posición 0. Se devuelve un arreglo
+    // nuevo para que nadie modifique la lista interna. O(s²) por
+    // obtener(i), con s = 4 sedes.
+    public synchronized String[] obtenerCodigosSedes() {
+        String[] codigos = new String[sedes.tamaño()];
+        for (int i = 0; i < codigos.length; i++) {
+            codigos[i] = sedes.obtener(i).getCodigo();
+        }
+        return codigos;
     }
 
     ////////////////////////////////////////////////////////////
