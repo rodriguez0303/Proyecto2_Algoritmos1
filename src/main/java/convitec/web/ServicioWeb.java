@@ -550,6 +550,13 @@ public class ServicioWeb {
             respuesta.append("Disponibles globalmente: ")
                     .append(disponiblesGlobal)
                     .append("\n");
+            // La tabla exige disponibilidad identificada por sede, no solo un total.
+            String[] sedesConocidas = inventarioGlobal.obtenerCodigosSedes();
+            for (String sede : sedesConocidas) {
+                respuesta.append("Sede ").append(sede).append(": ")
+                        .append(inventarioGlobal.consultarDisponibles(sede, codigo))
+                        .append(" unidades disponibles\n");
+            }
 
             respuesta.append("----------------------------------------\n");
         }
