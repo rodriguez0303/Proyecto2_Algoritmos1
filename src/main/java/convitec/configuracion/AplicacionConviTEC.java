@@ -16,6 +16,7 @@ import java.util.concurrent.TimeUnit;
 // Clase GestorArchivos.
     // Permite guardar la información de la sede en archivos TXT.
 import convitec.persistencia.GestorArchivos;
+import convitec.persistencia.PersistenciaEntregas;
 
 // Clase GestorMensajeria.
     // Permite cerrar la comunicación entre sedes mediante RabbitMQ.
@@ -214,6 +215,10 @@ public class AplicacionConviTEC {
                 // Se guarda la información correspondiente al inventario, pedidos, reservas y ventas
                     // mediante sus respectivos archivos TXT.
         gestorArchivos.guardarTodo();
+
+        // Conserva tiempos y pedidos de las rutas entregadas para estadísticas.
+        PersistenciaEntregas.guardar(gestorArchivos.getCarpetaSede(),
+                inicializador.getEstadisticasVentas());
 
 
         // 8. ACTUALIZACIÓN DEL ESTADO DE LA APLICACIÓN
