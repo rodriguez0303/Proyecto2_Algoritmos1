@@ -169,9 +169,10 @@ public class ServicioWeb {
         }
         try {
             if (incluirCatalogo) {
-                persistenciaLocal.guardarCatalogo(catalogo);
+                persistenciaLocal.guardarEstadoCompleto(catalogo);
+            } else {
+                persistenciaLocal.guardarTodo();
             }
-            persistenciaLocal.guardarTodo();
             return null;
         } catch (RuntimeException error) {
             System.err.println("[ConviTEC] Error de persistencia inmediata: " + error);
