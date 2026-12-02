@@ -709,6 +709,15 @@ public class ServicioWeb {
     // Permite consultar los pedidos que todavia
         // no han sido confirmados por el gestor de pedidos.
     public String consultarPedidosPendientes() {
+        return consultarPedidosPendientes(false);
+    }
+
+    /** Para el dependiente: todos los pedidos que todavía requieren atención. */
+    public String consultarPedidosNoEntregados() {
+        return consultarPedidosPendientes(true);
+    }
+
+    private String consultarPedidosPendientes(boolean incluirConfirmados) {
 
         // Permite construir una cadena de texto,
         StringBuilder respuesta = new StringBuilder();
@@ -735,8 +744,8 @@ public class ServicioWeb {
                 // Clase Pedido, metodo getEstado().
                     // Incluye todo pedido no entregado ni cancelado.
                 if (pedido.getEstado() == EstadoPedido.PENDIENTE
-                        || pedido.getEstado() == EstadoPedido.CONFIRMADO
-                        || pedido.getEstado() == EstadoPedido.EN_ENTREGA) {
+                        || (incluirConfirmados && (pedido.getEstado() == EstadoPedido.CONFIRMADO
+                                || pedido.getEstado() == EstadoPedido.EN_ENTREGA))) {
 
                     // Clase ServicioWeb, metodo agregarInformacionPedido().
                         // Incorpora la informacion del pedido.
