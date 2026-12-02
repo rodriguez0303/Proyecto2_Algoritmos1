@@ -1388,8 +1388,8 @@ public class PruebaServicioWeb {
         verificarContenido("Pedido pendiente incluido",
                 "ALA-016", respuesta);
 
-        verificar("Pedido confirmado incluido (aún no entregado)",
-                true, respuesta.contains("ALA-015"));
+        verificar("Pedido confirmado excluido",
+                false, respuesta.contains("ALA-015"));
 
         verificar("Pedido cancelado excluido",
                 false, respuesta.contains("ALA-017"));
