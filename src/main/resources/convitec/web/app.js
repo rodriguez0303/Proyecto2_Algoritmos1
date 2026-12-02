@@ -115,6 +115,10 @@ $("formPedido").addEventListener("submit",
   (evento) => enviarFormulario(evento, "api/pedidos", "resultadoPedido"));
 $("formEntrega").addEventListener("submit",
   (evento) => enviarFormulario(evento, "api/entregas", "resultadoEntrega"));
+$("formProducto").addEventListener("submit",
+  (evento) => enviarFormulario(evento, "api/productos", "resultadoProducto"));
+$("formUnidades").addEventListener("submit",
+  (evento) => enviarFormulario(evento, "api/inventario/unidades", "resultadoUnidades"));
 
 estadoServidor();
 mostrarVista("inventario");

@@ -1,10 +1,11 @@
 package convitec;
 
-public class Main {
+/** Punto de entrada sencillo para IntelliJ o una terminal. */
+public final class Main {
+    private Main() {}
+
     public static void main(String[] args) {
-        System.out.println("==================================");
-        System.out.println("ConviTEC - Proyecto 2");
-        System.out.println("==================================");
-        System.out.println("Sistema iniciado");
+        // Evita que el acceso alternativo arranque una aplicación incompleta.
+        convitec.configuracion.AplicacionConviTEC.main(args);
     }
 }

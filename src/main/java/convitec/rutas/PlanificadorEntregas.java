@@ -88,6 +88,23 @@ public class PlanificadorEntregas {
         pedidosPendientes.agregar(pedido);
     }
 
+    /**
+     * Recupera una entrega que había comenzado antes de un reinicio.
+     * GestorPedidos ya restauró el estado EN_ENTREGA y las reservas;
+     * únicamente reconstruimos la marca de reintento en memoria.
+     */
+    public synchronized void restaurarEnEntrega(Pedido pedido) {
+        if (pedido == null || gestor.buscarPedido(pedido.getId()) != pedido
+                || pedido.getEstado() != EstadoPedido.EN_ENTREGA) {
+            throw new IllegalArgumentException("Se requiere un pedido en entrega del gestor local");
+        }
+        if (contiene(pedidosPendientes, pedido) || contiene(iniciados, pedido)) {
+            throw new IllegalArgumentException("Pedido restaurado dos veces: " + pedido.getId());
+        }
+        pedidosPendientes.agregar(pedido);
+        iniciados.agregar(pedido);
+    }
+
     /** Proyecta cero o un recorrido completo para la próxima salida disponible. */
     public synchronized ListaEnlazada<Entrega> generarRecorrido() {
         LocalDateTime ahora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
@@ -111,6 +128,12 @@ public class PlanificadorEntregas {
         ListaEnlazada<Pedido>[] candidatos = obtenerCandidatos(origen);
         Parada parada = elegirParada(origen, candidatos, true);
         return parada == null ? null : candidatos[parada.vertice()].obtener(0);
+    }
+
+    /** Hora de salida según el reloj inyectado; permite activar un planificador externo. */
+    public synchronized boolean esMinutoDeSalida() {
+        LocalTime hora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES).toLocalTime();
+        return hora.equals(SALIDA_MANANA) || hora.equals(SALIDA_TARDE);
     }
 
     /** Ejecuta una vez la salida correspondiente al minuto local actual. */

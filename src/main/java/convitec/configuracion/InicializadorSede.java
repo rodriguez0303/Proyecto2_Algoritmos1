@@ -35,6 +35,7 @@ import convitec.pedidos.GestorPedidos;
 // Clase GestorArchivos.
     // Permite guardar y cargar la informacion almacenada de la sede.
 import convitec.persistencia.GestorArchivos;
+import convitec.persistencia.PersistenciaEntregas;
 
 // Clase CargadorGrafoJSON.
     // Permite cargar las rutas almacenadas en el archivo JSON.
@@ -243,6 +244,8 @@ public class InicializadorSede {
             // Clase InventarioGlobal, constructor InventarioGlobal().
                 // Se inicializa el inventario global utilizando la sede local y su gestor de mensajeria.
             inventarioGlobal = new InventarioGlobal(sede, gestorMensajeria);
+            inventarioGlobal.configurarCatalogo(catalogo);
+            estadisticasVentas.configurarInventarioGlobal(inventarioGlobal);
 
             // 10. CONEXIÓN CON RABBITMQ
             // Clase GestorMensajeria, metodo conectar().
@@ -291,7 +294,8 @@ public class InicializadorSede {
                                             gestorPedidos,
                                             gestorVentas,
                                             estadisticasVentas,
-                                            planificador
+                                            planificador,
+                                            coordinadorReservas
                                     );
 
             // 16. ACTUALIZACIÓN DEL ESTADO DE LA SEDE
@@ -389,6 +393,10 @@ public class InicializadorSede {
                 // la información correspondiente a la sede local.
         Path carpetaSede = gestorArchivos.getCarpetaSede();
 
+        // La recuperación debe ocurrir antes de exigir todos los archivos:
+        // un apagón podría detener el reemplazo entre dos de ellos.
+        gestorArchivos.recuperarSnapshotPendiente();
+
 
         // 4. IDENTIFICACIÓN DE LOS ARCHIVOS DE ALMACENAMIENTO
 
@@ -472,6 +480,10 @@ public class InicializadorSede {
             // Carga la información del inventario, pedidos,
                 // reservas y ventas almacenadas anteriormente.
         gestorArchivos.cargarTodo();
+
+        // Si se cortó una entrega antes de registrar una venta, se conserva
+        // su reserva y vuelve a la cola del siguiente turno, sin doble cobro.
+        gestorPedidos.recuperarEntregasInterrumpidas();
     }
 
     //**********************************************************************
@@ -535,7 +547,11 @@ public class InicializadorSede {
 
             // Clase Pedido, metodo getEstado().
                 // Se verifica que el pedido se encuentre con estado confirmado,
-            if (pedido.getEstado() == EstadoPedido.CONFIRMADO) {
+            if (pedido.getEstado() == EstadoPedido.EN_ENTREGA) {
+                // Reanuda únicamente el pedido que ya estaba despachándose;
+                // el gestor conserva las reservas y bloquea ventas duplicadas.
+                planificador.restaurarEnEntrega(pedido);
+            } else if (pedido.getEstado() == EstadoPedido.CONFIRMADO) {
 
                 // Clase PlanificadorEntregas, método agregarPedido().
                     // Se incorpora el pedido al planificador para que pueda ser entregado
@@ -552,6 +568,10 @@ public class InicializadorSede {
                                                         catalogo,
                                                         gestorPedidos
                                                 );
+
+        // El tiempo de cada recorrido también debe sobrevivir al reinicio.
+        PersistenciaEntregas.cargar(gestorArchivos.getCarpetaSede(),
+                estadisticasVentas, gestorPedidos);
     }
 
     //**********************************************************************
@@ -641,6 +661,10 @@ public class InicializadorSede {
     // Clase InicializadorSede, método getServicioWeb().
         // Permite acceder a los servicios que utilizara
             // la interfaz web para realizar las operaciones de la sede.
+    public EstadisticasVentas getEstadisticasVentas() {
+        return estadisticasVentas;
+    }
+
     public ServicioWeb getServicioWeb() {
         return servicioWeb;
     }

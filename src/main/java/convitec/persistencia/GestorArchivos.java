@@ -13,6 +13,8 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.text.Normalizer;
 import convitec.estructuras.ArbolAVL;
 import convitec.modelo.Producto;
@@ -46,6 +48,11 @@ import java.math.BigDecimal;
 // así que reemplazarlo dejaría a esas clases apuntando a un inventario viejo.
 // Copiar los productos al inventario existente mantiene todas las referencias.
 public class GestorArchivos {
+
+    // Manifiesto de transacción durable: recupera los cuatro archivos si una
+    // interrupción ocurre entre sus reemplazos individuales.
+    private static final String SNAPSHOT_PENDIENTE = ".convitec-snapshot-pendiente";
+    private static final String SNAPSHOT_TIPO = "SNAPSHOT_SEDE";
 
     ////////////////////
 
@@ -387,7 +394,65 @@ public class GestorArchivos {
         };
         String[] contenidos = {tVentas, tReservas, tPedidos, tInventario};
 
+        // Confirmar una generación de guardado ANTES de reemplazar sus cuatro
+        // archivos reales. El manifiesto se elimina únicamente después del éxito.
+        Path manifiesto = carpetaSede.resolve(SNAPSHOT_PENDIENTE);
+        String[] copias = new String[contenidos.length];
+        for (int i = 0; i < contenidos.length; i++) {
+            copias[i] = Base64.getEncoder().encodeToString(
+                    contenidos[i].getBytes(StandardCharsets.UTF_8));
+        }
+        try {
+            FormatoArchivo.escribirSeguro(manifiesto,
+                    FormatoArchivo.armarContenido(SNAPSHOT_TIPO, copias, copias.length));
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudo preparar el guardado recuperable", e);
+        }
         escribirTodoONada(destinos, contenidos);
+        try {
+            Files.deleteIfExists(manifiesto);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Guardado aplicado, pero el manifiesto no pudo retirarse", e);
+        }
+    }
+
+    /** Reaplica una generación completa después de un corte entre reemplazos. */
+    public synchronized boolean recuperarSnapshotPendiente() {
+        Path manifiesto = carpetaSede.resolve(SNAPSHOT_PENDIENTE);
+        if (!Files.isRegularFile(manifiesto)) {
+            return false;
+        }
+        String[] copias;
+        try {
+            copias = FormatoArchivo.leerValidado(manifiesto, SNAPSHOT_TIPO);
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudo leer el manifiesto pendiente", e);
+        }
+        if (copias.length != 4) {
+            throw new ArchivoCorruptoException("El manifiesto no contiene cuatro archivos");
+        }
+        String[] textos = new String[4];
+        try {
+            for (int i = 0; i < textos.length; i++) {
+                textos[i] = new String(Base64.getDecoder().decode(copias[i]),
+                        StandardCharsets.UTF_8);
+            }
+        } catch (IllegalArgumentException e) {
+            throw new ArchivoCorruptoException("El manifiesto de guardado está dañado");
+        }
+        Path[] destinos = {
+                persistenciaPedVen.getArchivoVentas(),
+                persistenciaPedVen.getArchivoReservas(),
+                persistenciaPedVen.getArchivoPedidos(),
+                persistenciaInv.getArchivoInventario()
+        };
+        escribirTodoONada(destinos, textos);
+        try {
+            Files.deleteIfExists(manifiesto);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Recuperación aplicada, pero manifiesto no pudo borrarse", e);
+        }
+        return true;
     }
 
     // Reconstrucción al iniciar la sede (requisito del enunciado).
@@ -397,6 +462,7 @@ public class GestorArchivos {
     // Devuelve true si había datos guardados, false si es el primer arranque.
     public boolean cargarTodo() {
 
+        recuperarSnapshotPendiente();
         limpiarTemporales();
         boolean habiaDatos = hayDatosGuardados();
 

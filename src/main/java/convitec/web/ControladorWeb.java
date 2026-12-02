@@ -44,6 +44,10 @@ public final class ControladorWeb {
                         RespuestaWeb.exito(servicioWeb.consultarInventario()));
                 case "/api/catalogo" -> soloGet(req, () ->
                         RespuestaWeb.exito(servicioWeb.consultarCatalogoGlobal()));
+                case "/api/productos" -> "POST".equals(metodo)
+                        ? crearProducto(req) : metodoNoPermitido(req, "POST");
+                case "/api/inventario/unidades" -> "POST".equals(metodo)
+                        ? agregarUnidades(req) : metodoNoPermitido(req, "POST");
                 case "/api/pedidos" -> {
                     if ("POST".equals(metodo)) {
                         yield registrarPedido(req);
@@ -52,7 +56,7 @@ public final class ControladorWeb {
                             RespuestaWeb.exito(servicioWeb.consultarHistorialPedidos()));
                 }
                 case "/api/pedidos/pendientes" -> soloGet(req, () ->
-                        RespuestaWeb.exito(servicioWeb.consultarPedidosPendientes()));
+                        RespuestaWeb.exito(servicioWeb.consultarPedidosNoEntregados()));
                 case "/api/entregas" -> {
                     if ("POST".equals(metodo)) {
                         yield ejecutarEntrega(req);
@@ -84,19 +88,26 @@ public final class ControladorWeb {
         String[][] campos = leerFormulario(req);
         String id = obligatorio(campos, "id", 80);
         String destino = obligatorio(campos, "destino", 120);
-        String codigo = obligatorio(campos, "codigoProducto", 80);
-        String cantidadTexto = obligatorio(campos, "cantidad", 12);
-        String precioTexto = obligatorio(campos, "precioUnitario", 32);
-        if (!cantidadTexto.matches("[1-9][0-9]{0,7}")
-                || !precioTexto.matches("[0-9]{1,12}(\\.[0-9]{1,2})?")) {
-            throw new IllegalArgumentException("Cantidad o precio unitario inválido");
-        }
-        int cantidad = Integer.parseInt(cantidadTexto);
-        BigDecimal precio = new BigDecimal(precioTexto);
-
         Pedido pedido = new Pedido(id, destino);
-        pedido.agregarDetalle(new DetallePedido(codigo, cantidad, precio));
-        String respuesta = servicioWeb.registrarPedido(pedido);
+        String detalles = opcional(campos, "detalles", 4096);
+        if (detalles != null && !detalles.isBlank()) {
+            String[] filas = detalles.trim().split("\\R");
+            if (filas.length > 24) {
+                throw new IllegalArgumentException("Máximo 24 productos por pedido");
+            }
+            for (String fila : filas) {
+                String[] partes = fila.trim().split(",", -1);
+                if (partes.length != 3) {
+                    throw new IllegalArgumentException("Use código,cantidad,precio en cada línea");
+                }
+                agregarDetalle(pedido, partes[0].trim(), partes[1].trim(), partes[2].trim());
+            }
+        } else {
+            agregarDetalle(pedido, obligatorio(campos, "codigoProducto", 80),
+                    obligatorio(campos, "cantidad", 12),
+                    obligatorio(campos, "precioUnitario", 32));
+        }
+        String respuesta = servicioWeb.registrarPedidoDistribuido(pedido);
         if (respuesta.startsWith("PEDIDO CONFIRMADO")) {
             return RespuestaWeb.exito(201, "Pedido confirmado", respuesta)
                     .agregarDato("idPedido", pedido.getId());
@@ -107,6 +118,61 @@ public final class ControladorWeb {
         }
         return RespuestaWeb.error(409, "Pedido no registrado")
                 .agregarDato("resultado", respuesta);
+    }
+
+
+    private static void agregarDetalle(Pedido pedido, String codigo, String cantidad,
+                                      String precioTexto) {
+        if (codigo.isBlank() || codigo.length() > 80
+                || !cantidad.matches("[1-9][0-9]{0,7}")
+                || !precioTexto.matches("[0-9]{1,12}(\\.[0-9]{1,2})?")) {
+            throw new IllegalArgumentException("Código, cantidad o precio inválido");
+        }
+        pedido.agregarDetalle(new DetallePedido(codigo, Integer.parseInt(cantidad),
+                new BigDecimal(precioTexto)));
+    }
+
+    public RespuestaWeb crearProducto(HttpExchange req) throws IOException {
+        String[][] campos = leerFormulario(req);
+        String respuesta = servicioWeb.crearProducto(
+                obligatorio(campos, "codigo", 80), obligatorio(campos, "nombre", 120),
+                opcional(campos, "descripcion", 500) == null ? ""
+                        : opcional(campos, "descripcion", 500),
+                obligatorio(campos, "categoria", 120),
+                new BigDecimal(obligatorio(campos, "precio", 32)));
+        return respuesta.startsWith("ERROR")
+                ? RespuestaWeb.error(409, respuesta)
+                : RespuestaWeb.exito(201, "Producto registrado", respuesta);
+    }
+
+    public RespuestaWeb agregarUnidades(HttpExchange req) throws IOException {
+        String[][] campos = leerFormulario(req);
+        String cantidad = obligatorio(campos, "cantidad", 12);
+        if (!cantidad.matches("[1-9][0-9]{0,7}")) {
+            return RespuestaWeb.error(400, "Cantidad inválida");
+        }
+        String respuesta = servicioWeb.agregarUnidades(
+                obligatorio(campos, "codigo", 80), Integer.parseInt(cantidad));
+        return respuesta.startsWith("ERROR")
+                ? RespuestaWeb.error(409, respuesta)
+                : RespuestaWeb.exito(respuesta);
+    }
+
+    private static RespuestaWeb metodoNoPermitido(HttpExchange req, String permitido) {
+        req.getResponseHeaders().set("Allow", permitido + ", OPTIONS");
+        return RespuestaWeb.error(405, "Método no permitido");
+    }
+
+    private static String opcional(String[][] campos, String nombre, int maximo) {
+        for (String[] campo : campos) {
+            if (campo[0].equals(nombre)) {
+                if (campo[1].length() > maximo) {
+                    throw new IllegalArgumentException("Campo demasiado largo: " + nombre);
+                }
+                return campo[1];
+            }
+        }
+        return null;
     }
 
     public RespuestaWeb obtenerRutas(HttpExchange req) {

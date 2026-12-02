@@ -337,6 +337,33 @@ public class GestorPedidos {
     }
 
     /**
+     * Recuperación segura tras un cierre interrumpido: los pedidos EN_ENTREGA
+     * sin venta asociada se reprograman. Nunca se descuentan ni venden dos veces.
+     */
+    public synchronized int recuperarEntregasInterrumpidas() {
+        int recuperadas = 0;
+        for (int i = 0; i < pedidos.tamaño(); i++) {
+            Pedido p = pedidos.obtener(i);
+            if (p.getEstado() != EstadoPedido.EN_ENTREGA) {
+                continue;
+            }
+            for (int j = 0; j < ventas.tamaño(); j++) {
+                if (ventas.obtener(j).getIdPedido().equals(p.getId())) {
+                    throw new IllegalStateException(
+                            "Pedido en entrega con venta registrada; datos inconsistentes: " + p.getId());
+                }
+            }
+            if (validarReservasEntrega(p, sedeLocal.getInventario()) == null
+                    || !p.recuperarEntregaInterrumpida(controlEntrega)) {
+                throw new IllegalStateException(
+                        "No se puede restaurar la entrega interrumpida " + p.getId());
+            }
+            recuperadas++;
+        }
+        return recuperadas;
+    }
+
+    /**
      * Cancela un pedido pendiente o confirmado y devuelve sus reservas.
      */
     public synchronized boolean cancelarPedido(String idPedido) {
