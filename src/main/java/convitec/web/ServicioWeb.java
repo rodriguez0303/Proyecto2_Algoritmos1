@@ -44,6 +44,7 @@ import convitec.rutas.Entrega;
 
 // Permite consultar y ejecutar los recorridos de entrega.
 import convitec.rutas.PlanificadorEntregas;
+import convitec.coordinacion.CoordinadorReservas;
 
 // Clase encargada de comunicar la interfaz web
 // Permite registrar pedidos, consultar inventarios,
@@ -72,6 +73,9 @@ public class ServicioWeb {
         // utilizando el grafo y el algoritmo Dijkstra existentes.
     private final PlanificadorEntregas planificador;
 
+    // Compatible con las pruebas antiguas: puede ser null en el modo local.
+    private final CoordinadorReservas coordinadorReservas;
+
 
     //**********************************************************************
     // CONSTRUCTOR DEL SERVICIO WEB
@@ -86,6 +90,15 @@ public class ServicioWeb {
             GestorVentas gestorVentas,
             EstadisticasVentas estadisticasVentas,
             PlanificadorEntregas planificador) {
+        this(sedeLocal, catalogo, inventarioGlobal, gestorPedidos, gestorVentas,
+                estadisticasVentas, planificador, null);
+    }
+
+    /** El modo de producción utiliza coordinación distribuida y RabbitMQ. */
+    public ServicioWeb(Sede sedeLocal, ArbolAVL<Producto> catalogo,
+            InventarioGlobal inventarioGlobal, GestorPedidos gestorPedidos,
+            GestorVentas gestorVentas, EstadisticasVentas estadisticasVentas,
+            PlanificadorEntregas planificador, CoordinadorReservas coordinadorReservas) {
 
         // Se verifica que ninguno de los objetos recibidos sea nulo
         if (sedeLocal == null
@@ -132,6 +145,7 @@ public class ServicioWeb {
         this.gestorVentas = gestorVentas;
         this.estadisticasVentas = estadisticasVentas;
         this.planificador = planificador;
+        this.coordinadorReservas = coordinadorReservas;
     }
 
     //**********************************************************************
@@ -177,6 +191,9 @@ public class ServicioWeb {
             // Clase ArbolAVL, metodo buscar(String codigo).
                 // Se busca el producto en el catalogo existente.
             Producto producto = catalogo.buscar(codigoProducto);
+            if (producto == null) {
+                producto = inventarioGlobal.consultarProducto(codigoProducto);
+            }
 
             // Verifica que el producto exista.
             if (producto == null) {
@@ -228,12 +245,32 @@ public class ServicioWeb {
 
         // Clase GestorPedidos, metodo confirmarPedido(String idPedido).
         // Confirmar el pedido y la reservar sus productos.
-        if (!gestorPedidos.confirmarPedido(pedido.getId())) {
-
-            // Si no se logra confirmar la reserva de los productos solicitados,
-                // el pedido permanece registrado en estado pendiente.
-            return "PEDIDO PENDIENTE: "
-                    + pedido.getId()
+        if (coordinadorReservas != null) {
+            // En producción, primero asignar unidades entre las cuatro sedes.
+            // El coordinador confirma reservas, traslada unidades remotas y
+            // registra el inventario por mensajes; GestorPedidos no debe
+            // confirmar otra vez por su cuenta.
+            try {
+                if (!coordinadorReservas.procesarReserva(pedido)) {
+                    String motivo = coordinadorReservas.consultarMotivo(pedido.getId());
+                    if (pedido.getEstado() == EstadoPedido.PENDIENTE) {
+                        gestorPedidos.cancelarPedido(pedido.getId());
+                    }
+                    return "ERROR: Pedido cancelado: "
+                            + (motivo == null ? "No fue posible obtener existencias" : motivo);
+                }
+                coordinadorReservas.confirmarReserva(pedido.getId());
+            } catch (RuntimeException e) {
+                try {
+                    coordinadorReservas.cancelarReserva(pedido.getId());
+                } catch (RuntimeException ignorado) {
+                    gestorPedidos.cancelarPedido(pedido.getId());
+                }
+                return "ERROR: No se pudo confirmar la reserva distribuida: " + e.getMessage();
+            }
+        } else if (!gestorPedidos.confirmarPedido(pedido.getId())) {
+            // Compatibilidad con la fachada antigua y sus pruebas locales.
+            return "PEDIDO PENDIENTE: " + pedido.getId()
                     + ". No fue posible reservar los productos solicitados y permanece con estado pendiente";
         }
 
@@ -249,7 +286,17 @@ public class ServicioWeb {
             // Si no se logra incorporar el pedido al planificador,
                 // se intenta cancelar el pedido y liberar las reservas.
                     // Si no se logra cancelar, se informa un error.
-            boolean cancelado = gestorPedidos.cancelarPedido(pedido.getId());
+            boolean cancelado;
+            if (coordinadorReservas != null) {
+                try {
+                    coordinadorReservas.cancelarReserva(pedido.getId());
+                    cancelado = true;
+                } catch (RuntimeException error) {
+                    cancelado = gestorPedidos.cancelarPedido(pedido.getId());
+                }
+            } else {
+                cancelado = gestorPedidos.cancelarPedido(pedido.getId());
+            }
             if (cancelado) {
 
                 return "ERROR: El pedido fue cancelado porque "
@@ -398,7 +445,10 @@ public class ServicioWeb {
         // Clase ArbolAVL, metodo enOrden().
             // Recupera los productos mediante el recorrido
                 // implementado en el arbol AVL existente.
-        ListaEnlazada<Producto> productos = catalogo.enOrden();
+        ListaEnlazada<Producto> productos = inventarioGlobal.obtenerCatalogoGlobal();
+        if (productos.estaVacia()) {
+            productos = catalogo.enOrden();
+        }
 
         // Se verifica si existen productos registrados.
         if (productos.estaVacia()) {
