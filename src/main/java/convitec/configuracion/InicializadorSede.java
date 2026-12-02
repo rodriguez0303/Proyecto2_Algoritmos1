@@ -476,6 +476,10 @@ public class InicializadorSede {
             // Carga la información del inventario, pedidos,
                 // reservas y ventas almacenadas anteriormente.
         gestorArchivos.cargarTodo();
+
+        // Si se cortó una entrega antes de registrar una venta, se conserva
+        // su reserva y vuelve a la cola del siguiente turno, sin doble cobro.
+        gestorPedidos.recuperarEntregasInterrumpidas();
     }
 
     //**********************************************************************
