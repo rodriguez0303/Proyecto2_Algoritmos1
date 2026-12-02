@@ -10,6 +10,8 @@ import java.nio.charset.StandardCharsets;
 import convitec.mensajeria.GestorMensajeria;
 import convitec.mensajeria.MensajeInventario;
 import convitec.mensajeria.MensajeInventario.TipoMensaje;
+import convitec.persistencia.PersistenciaCatalogoGlobal;
+import java.nio.file.Path;
 import convitec.modelo.Sede;
 
 // Clase que mantiene la vista del inventario de TODAS las sedes desde el
@@ -52,6 +54,7 @@ public class InventarioGlobal {
     // nombre, descripción, categoría y precio de los productos anunciados.
     private final ArbolAVL<Producto> catalogoCompartido = new ArbolAVL<>();
     private ArbolAVL<Producto> catalogoLocal;
+    private Path archivoCacheCatalogo;
 
     // La sede que corre en esta computadora. Es la única cuyo inventario
     // es real y la única que esta clase modifica por decisión propia.
@@ -133,6 +136,29 @@ public class InventarioGlobal {
         refrescarCatalogoLocal();
     }
 
+    /**
+     * Recupera metadatos vistos en ejecuciones anteriores, sin inventar
+     * existencias de sedes remotas desconectadas.
+     */
+    public synchronized void configurarCacheCatalogo(Path archivo) {
+        if (archivo == null || archivoCacheCatalogo != null) {
+            throw new IllegalArgumentException("Ruta de cache invalida o ya configurada");
+        }
+        archivoCacheCatalogo = archivo;
+        try {
+            ArbolAVL<Producto> recuperado = PersistenciaCatalogoGlobal.cargar(archivo);
+            ListaEnlazada<Producto> productos = recuperado.enOrden();
+            refrescarCatalogoLocal();
+            for (int i = 0; i < productos.tamaño(); i++) {
+                catalogoCompartido.insertar(productos.obtener(i));
+            }
+        } catch (RuntimeException e) {
+            // El cache es auxiliar. No debe impedir iniciar el inventario real.
+            System.err.println("[ConviTEC] No se pudo recuperar cache del catalogo: "
+                    + e.getMessage());
+        }
+    }
+
     private void refrescarCatalogoLocal() {
         if (catalogoLocal == null) {
             return;
@@ -186,7 +212,14 @@ public class InventarioGlobal {
             synchronized (this) {
                 // Nunca se sobrescribe un producto local con datos de otra sede.
                 refrescarCatalogoLocal();
-                catalogoCompartido.insertar(p);
+                if (catalogoCompartido.insertar(p) && archivoCacheCatalogo != null) {
+                    try {
+                        PersistenciaCatalogoGlobal.guardar(archivoCacheCatalogo, catalogoCompartido);
+                    } catch (RuntimeException error) {
+                        System.err.println("[ConviTEC] No se pudo guardar cache del catalogo: "
+                                + error.getMessage());
+                    }
+                }
             }
         } catch (IllegalArgumentException e) {
             System.err.println("[ConviTEC] Catálogo remoto inválido: " + e.getMessage());
