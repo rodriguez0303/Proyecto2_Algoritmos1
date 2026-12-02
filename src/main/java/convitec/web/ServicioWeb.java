@@ -1373,6 +1373,29 @@ public class ServicioWeb {
     }
 
 
+    /**
+     * Invocado periódicamente por la aplicación. No fuerza ejecuciones fuera
+     * de las horas de salida y reutiliza la misma operación que registra
+     * ventas, entregas y tiempos en las estadísticas de la sede.
+     */
+    public synchronized void ejecutarSalidaAutomatica() {
+        synchronized (planificador) {
+            if (!planificador.esMinutoDeSalida()) {
+                return;
+            }
+            ListaEnlazada<Entrega> recorridos = planificador.generarRecorrido();
+            if (recorridos.estaVacia()) {
+                planificador.ejecutarEntregas();
+                return;
+            }
+            String idEntrega = recorridos.obtener(0).getId();
+            String resultado = ejecutarEntrega(idEntrega);
+            if (resultado.startsWith("ERROR")) {
+                System.err.println("[ConviTEC] La salida automática no se ejecutó: " + resultado);
+            }
+        }
+    }
+
     //**********************************************************************
     // METODO CONSULTAR ESTADISTICAS
     //**********************************************************************
