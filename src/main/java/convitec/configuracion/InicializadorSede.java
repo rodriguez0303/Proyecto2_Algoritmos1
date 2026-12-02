@@ -245,6 +245,8 @@ public class InicializadorSede {
                 // Se inicializa el inventario global utilizando la sede local y su gestor de mensajeria.
             inventarioGlobal = new InventarioGlobal(sede, gestorMensajeria);
             inventarioGlobal.configurarCatalogo(catalogo);
+            inventarioGlobal.configurarCacheCatalogo(
+                    gestorArchivos.getCarpetaSede().resolve("catalogo-global-cache.txt"));
             estadisticasVentas.configurarInventarioGlobal(inventarioGlobal);
 
             // 10. CONEXIÓN CON RABBITMQ
@@ -297,6 +299,7 @@ public class InicializadorSede {
                                             planificador,
                                             coordinadorReservas
                                     );
+            servicioWeb.configurarPersistencia(gestorArchivos);
 
             // 16. ACTUALIZACIÓN DEL ESTADO DE LA SEDE
                 // Se establece el estado de la sede en true,
