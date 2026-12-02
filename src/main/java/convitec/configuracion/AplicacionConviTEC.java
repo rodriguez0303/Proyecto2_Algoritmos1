@@ -60,7 +60,7 @@ public class AplicacionConviTEC {
     private ScheduledExecutorService programadorEntregas;
 
     // Identifica si ConviTEC se encuentra en funcionamiento.
-    private boolean enFuncionamiento;
+    private volatile boolean enFuncionamiento;
 
 
     //**********************************************************************
@@ -157,7 +157,7 @@ public class AplicacionConviTEC {
     //**********************************************************************
 
     // Permite guardar la información de la sede y finalizar la comunicación con RabbitMQ.
-    public void detener() {
+    public synchronized void detener() {
 
         // 1. VALIDACIÓN DEL ESTADO DE LA APLICACIÓN
 
@@ -207,14 +207,14 @@ public class AplicacionConviTEC {
             // Clase GestorArchivos, método guardarCatalogo().
                 // Se obtiene el catálogo AVL de la sede y se guarda
                     // la información de sus productos en catalogo.txt.
-        gestorArchivos.guardarCatalogo(inicializador.getCatalogo());
+        gestorArchivos.guardarEstadoCompleto(inicializador.getCatalogo());
 
 
         // 7. ALMACENAMIENTO DE LA INFORMACIÓN DE LA SEDE
             // Clase GestorArchivos, método guardarTodo().
                 // Se guarda la información correspondiente al inventario, pedidos, reservas y ventas
                     // mediante sus respectivos archivos TXT.
-        gestorArchivos.guardarTodo();
+        // Inventario, pedidos, reservas y ventas ya quedaron guardados arriba.
 
         // Conserva tiempos y pedidos de las rutas entregadas para estadísticas.
         PersistenciaEntregas.guardar(gestorArchivos.getCarpetaSede(),
@@ -293,11 +293,46 @@ public class AplicacionConviTEC {
                 System.err.println("[ConviTEC] Fallo de salida programada: " + error);
             }
         }, 0, 10, TimeUnit.SECONDS);
+
+        // Las sedes que vuelven a conectarse deben reconstruir sus replicas.
+        programadorEntregas.scheduleWithFixedDelay(() -> {
+            try {
+                InicializadorSede actual = inicializador;
+                if (enFuncionamiento && actual != null) {
+                    actual.getInventarioGlobal().sincronizar();
+                }
+            } catch (RuntimeException error) {
+                System.err.println("[ConviTEC] No se pudo resincronizar: " + error);
+            }
+        }, 30, 60, TimeUnit.SECONDS);
+
+        // Protege pedidos, reservas y ventas modificados por RabbitMQ.
+        programadorEntregas.scheduleWithFixedDelay(() -> {
+            try {
+                InicializadorSede actual = inicializador;
+                if (enFuncionamiento && actual != null) {
+                    GestorArchivos archivos = actual.getGestorArchivos();
+                    archivos.guardarEstadoCompleto(actual.getCatalogo());
+                    PersistenciaEntregas.guardar(archivos.getCarpetaSede(),
+                            actual.getEstadisticasVentas());
+                }
+            } catch (RuntimeException error) {
+                System.err.println("[ConviTEC] No se pudo guardar estado periodico: " + error);
+            }
+        }, 30, 30, TimeUnit.SECONDS);
     }
 
     private synchronized void detenerProgramadorEntregas() {
         if (programadorEntregas != null) {
-            programadorEntregas.shutdownNow();
+            programadorEntregas.shutdown();
+            try {
+                if (!programadorEntregas.awaitTermination(10, TimeUnit.SECONDS)) {
+                    programadorEntregas.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                programadorEntregas.shutdownNow();
+            }
             programadorEntregas = null;
         }
     }
@@ -409,6 +444,17 @@ public class AplicacionConviTEC {
                     // Se crea una instancia de ConviTEC utilizando
                         // la configuración correspondiente a la sede.
             AplicacionConviTEC aplicacion = new AplicacionConviTEC(config);
+
+            // Ctrl+C debe ejecutar el mismo guardado que un cierre con Enter.
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                if (aplicacion.enFuncionamiento) {
+                    try {
+                        aplicacion.detener();
+                    } catch (RuntimeException error) {
+                        System.err.println("[ConviTEC] Error al guardar en apagado: " + error);
+                    }
+                }
+            }, "convitec-cierre-" + config.getCodigoSede()));
 
 
             // 5. INICIO DE LA APLICACIÓN
