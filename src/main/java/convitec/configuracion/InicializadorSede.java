@@ -393,6 +393,10 @@ public class InicializadorSede {
                 // la información correspondiente a la sede local.
         Path carpetaSede = gestorArchivos.getCarpetaSede();
 
+        // La recuperación debe ocurrir antes de exigir todos los archivos:
+        // un apagón podría detener el reemplazo entre dos de ellos.
+        gestorArchivos.recuperarSnapshotPendiente();
+
 
         // 4. IDENTIFICACIÓN DE LOS ARCHIVOS DE ALMACENAMIENTO
 
