@@ -9,6 +9,9 @@ import convitec.modelo.Sede;
 import convitec.web.ServicioWeb;
 import convitec.web.ServidorWeb;
 import java.io.IOException;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 // Clase GestorArchivos.
     // Permite guardar la información de la sede en archivos TXT.
@@ -53,6 +56,7 @@ public class AplicacionConviTEC {
     // Servidor HTTP que expone el panel web de esta sede. Es opcional para
     // conservar las pruebas e integraciones Java directas ya existentes.
     private ServidorWeb servidorHttp;
+    private ScheduledExecutorService programadorEntregas;
 
     // Identifica si ConviTEC se encuentra en funcionamiento.
     private boolean enFuncionamiento;
@@ -166,6 +170,7 @@ public class AplicacionConviTEC {
         // El acceso HTTP debe cerrarse ANTES de cerrar RabbitMQ o guardar
         // archivos, para impedir nuevos pedidos durante el apagado.
         detenerServidorWeb();
+        detenerProgramadorEntregas();
 
         // 2. OBTENCIÓN DEL GESTOR DE ARCHIVOS
             // Se obtiene el gestor encargado de guardar
@@ -256,9 +261,39 @@ public class AplicacionConviTEC {
         try {
             nuevo.iniciar();
             servidorHttp = nuevo;
+            iniciarProgramadorEntregas();
         } catch (IOException e) {
             throw new IllegalStateException("No se pudo abrir el puerto HTTP "
                     + config.getPuertoWeb(), e);
+        }
+    }
+
+    /** Activa las salidas sin interacción del navegador, dos veces al día. */
+    private synchronized void iniciarProgramadorEntregas() {
+        if (programadorEntregas != null) {
+            return;
+        }
+        programadorEntregas = Executors.newSingleThreadScheduledExecutor(trabajo -> {
+            Thread hilo = new Thread(trabajo, "convitec-salidas-" + config.getCodigoSede());
+            hilo.setDaemon(true);
+            return hilo;
+        });
+        programadorEntregas.scheduleAtFixedRate(() -> {
+            try {
+                ServicioWeb servicio = servicioWeb;
+                if (servicio != null && enFuncionamiento) {
+                    servicio.ejecutarSalidaAutomatica();
+                }
+            } catch (RuntimeException error) {
+                System.err.println("[ConviTEC] Fallo de salida programada: " + error);
+            }
+        }, 0, 10, TimeUnit.SECONDS);
+    }
+
+    private synchronized void detenerProgramadorEntregas() {
+        if (programadorEntregas != null) {
+            programadorEntregas.shutdownNow();
+            programadorEntregas = null;
         }
     }
 
