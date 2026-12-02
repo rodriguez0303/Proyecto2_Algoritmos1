@@ -35,6 +35,7 @@ import convitec.pedidos.GestorPedidos;
 // Clase GestorArchivos.
     // Permite guardar y cargar la informacion almacenada de la sede.
 import convitec.persistencia.GestorArchivos;
+import convitec.persistencia.PersistenciaEntregas;
 
 // Clase CargadorGrafoJSON.
     // Permite cargar las rutas almacenadas en el archivo JSON.
@@ -554,6 +555,10 @@ public class InicializadorSede {
                                                         catalogo,
                                                         gestorPedidos
                                                 );
+
+        // El tiempo de cada recorrido también debe sobrevivir al reinicio.
+        PersistenciaEntregas.cargar(gestorArchivos.getCarpetaSede(),
+                estadisticasVentas, gestorPedidos);
     }
 
     //**********************************************************************
@@ -643,6 +648,10 @@ public class InicializadorSede {
     // Clase InicializadorSede, método getServicioWeb().
         // Permite acceder a los servicios que utilizara
             // la interfaz web para realizar las operaciones de la sede.
+    public EstadisticasVentas getEstadisticasVentas() {
+        return estadisticasVentas;
+    }
+
     public ServicioWeb getServicioWeb() {
         return servicioWeb;
     }
