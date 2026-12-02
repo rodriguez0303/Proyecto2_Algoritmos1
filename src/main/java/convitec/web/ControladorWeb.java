@@ -56,7 +56,7 @@ public final class ControladorWeb {
                             RespuestaWeb.exito(servicioWeb.consultarHistorialPedidos()));
                 }
                 case "/api/pedidos/pendientes" -> soloGet(req, () ->
-                        RespuestaWeb.exito(servicioWeb.consultarPedidosPendientes()));
+                        RespuestaWeb.exito(servicioWeb.consultarPedidosNoEntregados()));
                 case "/api/entregas" -> {
                     if ("POST".equals(metodo)) {
                         yield ejecutarEntrega(req);
