@@ -1551,13 +1551,10 @@ public class PruebaServicioWebAvanzada {
                 "EST-001",
                 pendientes);
 
-        for (int i = 1; i < identificadores.length; i++) {
-
-            verificarAusencia(
-                    "Pedido que no esta pendiente",
-                    identificadores[i],
-                    pendientes);
-        }
+        verificarContenido("Pedido confirmado aún no entregado", "EST-002", pendientes);
+        verificarContenido("Pedido en entrega aún no entregado", "EST-003", pendientes);
+        verificarAusencia("Pedido cancelado no pendiente", "EST-004", pendientes);
+        verificarAusencia("Pedido entregado no pendiente", "EST-005", pendientes);
 
         String entregas =
                 serviciosWeb[0].consultarEntregasPendientes();
