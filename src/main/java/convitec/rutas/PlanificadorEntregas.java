@@ -113,6 +113,12 @@ public class PlanificadorEntregas {
         return parada == null ? null : candidatos[parada.vertice()].obtener(0);
     }
 
+    /** Hora de salida según el reloj inyectado; permite activar un planificador externo. */
+    public synchronized boolean esMinutoDeSalida() {
+        LocalTime hora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES).toLocalTime();
+        return hora.equals(SALIDA_MANANA) || hora.equals(SALIDA_TARDE);
+    }
+
     /** Ejecuta una vez la salida correspondiente al minuto local actual. */
     public synchronized void ejecutarEntregas() {
         LocalDateTime salida = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
