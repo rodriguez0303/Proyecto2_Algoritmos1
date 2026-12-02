@@ -733,8 +733,10 @@ public class ServicioWeb {
                 Pedido pedido = gestorPedidos.obtenerPedido(i);
 
                 // Clase Pedido, metodo getEstado().
-                    // Verifica si el pedido permanece pendiente.
-                if (pedido.getEstado() == EstadoPedido.PENDIENTE) {
+                    // Incluye todo pedido no entregado ni cancelado.
+                if (pedido.getEstado() == EstadoPedido.PENDIENTE
+                        || pedido.getEstado() == EstadoPedido.CONFIRMADO
+                        || pedido.getEstado() == EstadoPedido.EN_ENTREGA) {
 
                     // Clase ServicioWeb, metodo agregarInformacionPedido().
                         // Incorpora la informacion del pedido.
