@@ -538,7 +538,11 @@ public class InicializadorSede {
 
             // Clase Pedido, metodo getEstado().
                 // Se verifica que el pedido se encuentre con estado confirmado,
-            if (pedido.getEstado() == EstadoPedido.CONFIRMADO) {
+            if (pedido.getEstado() == EstadoPedido.EN_ENTREGA) {
+                // Reanuda únicamente el pedido que ya estaba despachándose;
+                // el gestor conserva las reservas y bloquea ventas duplicadas.
+                planificador.restaurarEnEntrega(pedido);
+            } else if (pedido.getEstado() == EstadoPedido.CONFIRMADO) {
 
                 // Clase PlanificadorEntregas, método agregarPedido().
                     // Se incorpora el pedido al planificador para que pueda ser entregado

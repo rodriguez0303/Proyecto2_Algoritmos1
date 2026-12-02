@@ -88,6 +88,23 @@ public class PlanificadorEntregas {
         pedidosPendientes.agregar(pedido);
     }
 
+    /**
+     * Recupera una entrega que había comenzado antes de un reinicio.
+     * GestorPedidos ya restauró el estado EN_ENTREGA y las reservas;
+     * únicamente reconstruimos la marca de reintento en memoria.
+     */
+    public synchronized void restaurarEnEntrega(Pedido pedido) {
+        if (pedido == null || gestor.buscarPedido(pedido.getId()) != pedido
+                || pedido.getEstado() != EstadoPedido.EN_ENTREGA) {
+            throw new IllegalArgumentException("Se requiere un pedido en entrega del gestor local");
+        }
+        if (contiene(pedidosPendientes, pedido) || contiene(iniciados, pedido)) {
+            throw new IllegalArgumentException("Pedido restaurado dos veces: " + pedido.getId());
+        }
+        pedidosPendientes.agregar(pedido);
+        iniciados.agregar(pedido);
+    }
+
     /** Proyecta cero o un recorrido completo para la próxima salida disponible. */
     public synchronized ListaEnlazada<Entrega> generarRecorrido() {
         LocalDateTime ahora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
