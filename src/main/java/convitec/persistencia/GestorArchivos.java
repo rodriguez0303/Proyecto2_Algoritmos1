@@ -213,7 +213,7 @@ public class GestorArchivos {
     ////////////////////
 
     // Guarda el catalogo de productos de la sede.
-    public void guardarCatalogo(ArbolAVL<Producto> catalogo) {
+    public synchronized void guardarCatalogo(ArbolAVL<Producto> catalogo) {
 
         // Se verifica que el catalogo exista.
         if (catalogo == null) {
@@ -363,6 +363,12 @@ public class GestorArchivos {
     // OPERACIONES COMPLETAS (las que conviene usar desde Main / ServicioWeb)
     ////////////////////
 
+    /** Serializa catalogo y estado bajo un mismo candado de archivos. */
+    public synchronized void guardarEstadoCompleto(ArbolAVL<Producto> catalogo) {
+        guardarCatalogo(catalogo);
+        guardarTodo();
+    }
+
     // Guarda TODO el estado de la sede como una sola foto coherente.
     //  1) Con los candados del gestor y del inventario (mismo orden que usa
     //     GestorPedidos.completarEntrega, así no hay interbloqueo) se convierte
@@ -372,7 +378,7 @@ public class GestorArchivos {
     //  3) Se reemplazan los reales. Ventas va PRIMERO: si el programa se cae
     //     justo después, al reiniciar ya existe la venta y GestorPedidos no deja
     //     registrar otra para el mismo pedido (no hay doble venta).
-    public void guardarTodo() {
+    public synchronized void guardarTodo() {
 
         String tVentas, tReservas, tPedidos, tInventario;
         Inventario inventario = sede.getInventario();

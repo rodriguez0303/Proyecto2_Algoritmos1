@@ -45,6 +45,7 @@ import convitec.rutas.Entrega;
 // Permite consultar y ejecutar los recorridos de entrega.
 import convitec.rutas.PlanificadorEntregas;
 import convitec.coordinacion.CoordinadorReservas;
+import convitec.persistencia.GestorArchivos;
 import java.math.BigDecimal;
 
 // Clase encargada de comunicar la interfaz web
@@ -76,6 +77,9 @@ public class ServicioWeb {
 
     // Compatible con las pruebas antiguas: puede ser null en el modo local.
     private final CoordinadorReservas coordinadorReservas;
+
+    // Solo se configura en produccion: las pruebas en memoria siguen siendo compatibles.
+    private GestorArchivos persistenciaLocal;
 
 
     //**********************************************************************
@@ -150,6 +154,33 @@ public class ServicioWeb {
     }
 
 
+    /** Activa el guardado inmediato de cambios locales sin modificar las pruebas antiguas. */
+    public synchronized void configurarPersistencia(GestorArchivos archivos) {
+        if (archivos == null || persistenciaLocal != null) {
+            throw new IllegalArgumentException("Persistencia invalida o ya configurada");
+        }
+        persistenciaLocal = archivos;
+    }
+
+    /** Retorna una advertencia si el cambio ya aplicado no pudo guardarse. */
+    private String guardarCambioLocal(boolean incluirCatalogo) {
+        if (persistenciaLocal == null) {
+            return null;
+        }
+        try {
+            if (incluirCatalogo) {
+                persistenciaLocal.guardarEstadoCompleto(catalogo);
+            } else {
+                persistenciaLocal.guardarTodo();
+            }
+            return null;
+        } catch (RuntimeException error) {
+            System.err.println("[ConviTEC] Error de persistencia inmediata: " + error);
+            return "ADVERTENCIA: El cambio se aplico en memoria pero no pudo guardarse "
+                    + "en disco. No repita la operacion; revise los archivos y el error.";
+        }
+    }
+
     /**
      * Alta de producto en el catálogo jerárquico de la sede, sin BD.
      * El producto nace con existencias cero hasta recibir unidades.
@@ -168,14 +199,17 @@ public class ServicioWeb {
                             new convitec.inventario.ExistenciaProducto(producto.getCodigo(), 0));
                 }
             }
+            String avisoGuardado = guardarCambioLocal(true);
             try {
                 inventarioGlobal.anunciarCatalogo();
                 inventarioGlobal.sincronizarProducto(producto.getCodigo());
             } catch (RuntimeException e) {
-                return "ADVERTENCIA: Producto registrado localmente; no se pudo sincronizar "
+                return (avisoGuardado == null ? "" : avisoGuardado + " ")
+                        + "ADVERTENCIA: Producto registrado localmente; no se pudo sincronizar "
                         + "su anuncio con las otras sedes.";
             }
-            return "PRODUCTO REGISTRADO: " + producto.getCodigo();
+            return avisoGuardado != null ? avisoGuardado
+                    : "PRODUCTO REGISTRADO: " + producto.getCodigo();
         } catch (IllegalArgumentException e) {
             return "ERROR: " + e.getMessage();
         }
@@ -626,6 +660,7 @@ public class ServicioWeb {
                     + e.getMessage();
         }
 
+        String avisoGuardado = guardarCambioLocal(false);
         try {
 
             // Clase InventarioGlobal, metodo sincronizarProducto().
@@ -638,11 +673,15 @@ public class ServicioWeb {
             // Se informa que la sincronizacion presento un problema,
             // evitando que se agreguen nuevamente por error.
 
-            return "ADVERTENCIA: Se agregaron correctamente " + cantidad
+            return (avisoGuardado == null ? "" : avisoGuardado + " ")
+                + "ADVERTENCIA: Se agregaron correctamente " + cantidad
                 + " unidades al producto " + codigoProducto
                 + " en el inventario de la sede local. "
                 + "Sin embargo, no fue posible sincronizar la disponibilidad "
                 + "del producto con las demas sedes.";
+        }
+        if (avisoGuardado != null) {
+            return avisoGuardado;
         }
         // Clase Inventario, metodo consultarDisponibles().
         // Consulta la cantidad disponible despues de la actualizacion.
