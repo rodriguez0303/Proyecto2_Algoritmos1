@@ -1,35 +1,150 @@
 # ConviTEC — Proyecto 2 de CE1103
 
-Sistema de inventarios, pedidos y ventas distribuidas en Java 21, con estructuras propias, rutas Dijkstra, persistencia local, RabbitMQ, HTTP y frontend HTML/CSS/JavaScript.
+**Inventario distribuido, pedidos, distribución y ventas para cuatro sedes de Costa Rica.**
 
-## Requisitos
+ConviTEC está desarrollado en **Java 21**, con una interfaz web en HTML, CSS y JavaScript. Utiliza estructuras de datos propias, un catálogo jerárquico AVL, un grafo ponderado con matriz de adyacencia, el algoritmo de Dijkstra, archivos locales para persistencia y **RabbitMQ** para intercambiar mensajes entre sedes.
 
-JDK 21, RabbitMQ (normalmente puerto 5672), navegador y terminal abierta en la raíz del repositorio. Las dependencias Java están en lib/.
+El proyecto corresponde al curso **CE1103 — Algoritmos y Estructuras de Datos 1**, Instituto Tecnológico de Costa Rica.
 
-## Ejecutar en Windows (PowerShell)
+## 1. Funcionalidades implementadas
+
+- **Sedes independientes:** Liberia (`LIB`), Alajuela (`ALA`), San José (`SJO`) y Limón (`LIM`). Cada proceso administra su inventario, pedidos y ventas.
+- **Inventario local y catálogo global:** registrar productos, agregar unidades, consultar cantidades por sede y sincronizar cambios mediante RabbitMQ.
+- **Pedidos distribuidos:** registrar uno o varios productos desde la interfaz web, incluso cuando el inventario pertenece a otra sede. El sistema coordina el abastecimiento, valida existencias y actualiza las sedes involucradas.
+- **Validación y cancelación:** rechazar destinos inalcanzables, falta de inventario y pedidos duplicados, sin dejar descuentos indebidos.
+- **Rutas:** cargar el grafo desde `src/main/resources/rutas.json` y calcular recorridos usando Dijkstra desde la ubicación actual.
+- **Despacho programado:** salidas diarias a las **11:00** y **15:00**, hora de Costa Rica. El proceso principal comprueba automáticamente el horario cada 10 segundos mientras está funcionando el servidor web.
+- **Ventas y estadísticas:** registrar pedidos entregados y ventas, consultar historiales, identificar el producto estrella y calcular rendimiento como **monto vendido / tiempo de traslado**.
+- **Persistencia:** cada sede recupera su catálogo, inventario, pedidos, reservas y ventas tras un cierre normal. Hay mecanismos de recuperación de snapshots y de entregas interrumpidas.
+- **Interfaz HTTP:** panel por sede y API para las operaciones principales.
+
+> **Alcance:** las cuatro sedes pueden ejecutarse en una sola computadora durante las pruebas, pero el enunciado exige **al menos dos computadoras conectadas por red** durante la demostración.
+
+## 2. Requisitos
+
+- **JDK 21** (comandos `java` y `javac` disponibles).
+- **RabbitMQ** accesible por TCP, normalmente en el puerto `5672`. Se puede ejecutar con Docker Desktop.
+- Navegador moderno.
+- Terminal situada en la **raíz del repositorio**. Los archivos JAR necesarios están en `lib/`.
+- Para usar dos computadoras: ambas deben tener el proyecto, Java 21 y acceso por red al mismo broker RabbitMQ.
+
+No se requiere una base de datos externa ni ejecutar un servidor Node.js. El frontend se sirve directamente desde la aplicación Java.
+
+## 3. RabbitMQ con Docker
+
+En la computadora que alojará RabbitMQ:
 
 ~~~powershell
+# Primera instalación del contenedor (ejecutar solamente una vez).
+docker run -d --name convitec-rabbit -p 5672:5672 -p 127.0.0.1:15672:15672 rabbitmq:4-management
+
+# Si el contenedor ya existe pero está detenido:
+docker start convitec-rabbit
+
+# Comprobar estado y conectividad:
+docker ps
+Test-NetConnection localhost -Port 5672
+~~~
+
+No es necesario volver a ejecutar `docker run` si ya existe el contenedor. En ese caso, utilizar `docker start`.
+
+El panel de administración está en **http://localhost:15672/**. Para una prueba realizada **únicamente en la misma computadora**, las credenciales locales predeterminadas son `guest` / `guest`.
+
+**Para dos computadoras:** crear desde la administración de RabbitMQ un usuario específico de ConviTEC, con permisos de configuración, escritura y lectura para el virtual host `/`. Usar ese usuario en todas las sedes. RabbitMQ restringe normalmente `guest` a conexiones desde localhost, por lo que **no sirve para conectarse desde la segunda computadora**.
+
+Mantener el puerto `5672` accesible solo en la red privada de la demostración, según las reglas del firewall. No exponer RabbitMQ ni el servidor HTTP a Internet. El panel `15672` del ejemplo queda limitado a la propia computadora.
+
+## 4. Compilación y ejecución en Windows (PowerShell)
+
+En la raíz del repositorio:
+
+~~~powershell
+# Compilar código de producción.
 New-Item -ItemType Directory -Force out | Out-Null
 $archivos = Get-ChildItem src/main/java -Recurse -Filter *.java | ForEach-Object { $_.FullName }
 javac -encoding UTF-8 -cp "lib/*" -d out $archivos
+
+# Copiar los recursos que utiliza la interfaz.
 Copy-Item src/main/resources/* out/ -Recurse -Force
+
+# Iniciar Alajuela (RabbitMQ en esta misma computadora).
 java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "ALA" "Alajuela" "localhost" 5672 "guest" "guest" 8082 "datos" "src/main/resources/rutas.json" "Alajuela"
 ~~~
 
-Con RabbitMQ levantado, abrir **http://localhost:8082/** en el navegador. Pulsar Enter en la consola para detener la sede, cerrar HTTP y RabbitMQ y guardar los datos.
+Abrir **http://localhost:8082/**. Mantener la terminal abierta: el proceso Java es el backend y el servidor del panel web.
 
-Para compilar también las pruebas:
+Para finalizar correctamente, **presionar Enter en la terminal de la sede**. Esto detiene el servidor HTTP, cierra RabbitMQ y guarda los datos locales. Evitar `Ctrl+C` para las pruebas de persistencia por cierre normal.
+
+**Estructura de archivos:** la ruta base `datos` contiene subcarpetas por código de sede, por ejemplo `datos/ALA` y `datos/SJO`. No compartir carpetas de persistencia entre computadoras.
+
+### Ejecutar más sedes en la misma computadora
+
+Abrir una terminal por sede después de compilar. Todos los procesos usan el mismo RabbitMQ; cada uno necesita un puerto HTTP diferente:
+
+| Sede | Código | Puerto web | Vértice de origen |
+| --- | --- | --- | --- |
+| Liberia | `LIB` | `8081` | `Liberia` |
+| Alajuela | `ALA` | `8082` | `Alajuela` |
+| San José | `SJO` | `8083` | `San José` |
+| Limón | `LIM` | `8084` | `Limón` |
 
 ~~~powershell
-$archivos = Get-ChildItem src/main/java,src/test/java -Recurse -Filter *.java | ForEach-Object { $_.FullName }
-javac -encoding UTF-8 -cp "lib/*" -d out $archivos
-java -cp "out;lib/*" convitec.web.PruebaServidorWeb
-java -cp "out;lib/*" convitec.configuracion.PruebaIntegracionServidorAplicacion
+# Terminal: Liberia
+java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "LIB" "Liberia" "localhost" 5672 "guest" "guest" 8081 "datos" "src/main/resources/rutas.json" "Liberia"
+
+# Terminal: San José
+java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "SJO" "San José" "localhost" 5672 "guest" "guest" 8083 "datos" "src/main/resources/rutas.json" "San José"
+
+# Terminal: Limón
+java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "LIM" "Limón" "localhost" 5672 "guest" "guest" 8084 "datos" "src/main/resources/rutas.json" "Limón"
 ~~~
 
-El último comando requiere RabbitMQ. GitHub Actions también ejecuta la batería completa con un broker real.
+### Argumentos de la aplicación
 
-## Ejecutar en Linux/macOS
+La clase `convitec.configuracion.AplicacionConviTEC` recibe, en este orden:
+
+1. Código de la sede.
+2. Nombre de la sede.
+3. Host o IP de RabbitMQ.
+4. Puerto de RabbitMQ.
+5. Usuario de RabbitMQ.
+6. Contraseña de RabbitMQ.
+7. Puerto del panel HTTP.
+8. Carpeta base de datos locales.
+9. Ruta del JSON del grafo.
+10. Vértice de origen **exactamente igual al nombre usado en el grafo**.
+
+## 5. Ejecutar en dos computadoras — defensa
+
+**Topología sugerida** (distribución ilustrativa; las sedes pueden repartirse de otra forma):
+
+| Equipo | Componentes que ejecuta |
+| --- | --- |
+| PC 1 | RabbitMQ, Liberia (`8081`), San José (`8083`) |
+| PC 2 | Alajuela (`8082`), Limón (`8084`) |
+
+1. Conectar ambas computadoras a la **misma red privada**. En la PC 1 ejecutar `ipconfig` y localizar su dirección IPv4 de la red local.
+2. Iniciar RabbitMQ en la PC 1 y crear un **usuario dedicado** con permisos en el virtual host `/`. Permitir TCP `5672` únicamente desde la red privada.
+3. Clonar o actualizar el proyecto en **ambas computadoras** y compilarlo localmente, usando las instrucciones del apartado 4. El JSON de rutas debe existir en cada equipo.
+4. En cada comando de ejecución sustituir `localhost` por la **IP IPv4 de la PC 1**, y reemplazar `guest` / `guest` por las credenciales del usuario dedicado.
+5. Iniciar dos sedes en cada equipo, con sus respectivos códigos y puertos del apartado 4. Usar una terminal independiente por proceso.
+6. Comprobar desde la PC 2 que RabbitMQ responde:
+
+~~~powershell
+# PC 2. Sustituir por la IPv4 real de la PC 1.
+Test-NetConnection IP_PC_1 -Port 5672
+~~~
+
+7. Abrir los paneles de ambas computadoras y crear un producto en una sede. Consultar el catálogo global desde otra sede y registrar un pedido que utilice ese inventario.
+8. Verificar descuentos de existencias, rechazo de un destino inalcanzable y recuperación al reiniciar una sede.
+
+Desde un navegador en la propia computadora, utilizar `http://localhost:PUERTO/`. Desde el otro equipo, utilizar `http://IP_DE_ESE_EQUIPO:PUERTO/`, siempre dentro de la red privada y si el firewall permite el puerto. El servidor HTTP escucha en todas las interfaces, pero **no implementa autenticación**.
+
+> **Estado de la demostración:** ya se probaron cuatro procesos independientes con RabbitMQ y el flujo manual de dos sedes en una computadora. La demostración **real en dos computadoras** sigue pendiente de validación presencial.
+
+## 6. Ejecución en Linux/macOS
+
+Con Java 21 y RabbitMQ accesible:
 
 ~~~bash
 mkdir -p out
@@ -38,45 +153,117 @@ cp -R src/main/resources/. out/
 java -cp 'out:lib/*' convitec.configuracion.AplicacionConviTEC ALA Alajuela localhost 5672 guest guest 8082 datos src/main/resources/rutas.json Alajuela
 ~~~
 
-## Cuatro sedes
+En una ejecución distribuida reemplazar el host y las credenciales como se explica en el apartado 5.
 
-Ejecutar **cuatro procesos Java independientes**, preferiblemente primero en una computadora para depuración y luego **al menos dos computadoras** para la defensa. Todos apuntan al mismo host/IP RabbitMQ, pero cada uno tiene código, carpeta de persistencia y puerto web propios.
+## 7. Uso del panel web
 
-| Sede | Código de ejemplo | Vértice en rutas.json | Puerto HTTP sugerido |
-| --- | --- | --- | --- |
-| Liberia | LIB | Liberia | 8081 |
-| Alajuela | ALA | Alajuela | 8082 |
-| San José | SJO | San José | 8083 |
-| Limón | LIM | Limón | 8084 |
+Cada sede dispone de sus propias consultas y formularios:
 
-Los diez argumentos de AplicacionConviTEC son: (1) código de sede; (2) nombre; (3) host de RabbitMQ; (4) puerto de RabbitMQ; (5) usuario de RabbitMQ; (6) contraseña de RabbitMQ; (7) puerto HTTP; (8) ruta base de datos locales; (9) ruta del grafo JSON; (10) vértice de origen **exactamente igual** al del JSON.
+- **Administrar sede:** crear productos con código, nombre, descripción, categoría y precio; después agregar unidades al inventario local.
+- **Inventario local:** consultar existencias de la sede.
+- **Catálogo global:** consultar productos y disponibilidad conocida de otras sedes.
+- **Registrar pedido:** indicar ID, destino y productos. Se permiten varios productos, **uno por línea**, con formato `codigo,cantidad,precio` y un máximo de **24 líneas**. El precio debe coincidir con el catálogo.
+- **Pedidos:** historial completo y pendientes de entrega.
+- **Rutas y entregas:** visualizar recorridos programados y solicitar una entrega por ID.
+- **Ventas y estadísticas:** consultar historial, producto estrella y rendimiento.
 
-Para conectar sedes desde computadoras distintas, crear en RabbitMQ un usuario dedicado con permisos; guest normalmente se restringe a localhost. Utilizar red local o VPN privada; no exponer RabbitMQ ni la API HTTP directamente a Internet.
+Las entregas se ejecutan únicamente durante el minuto de salida de las **11:00** y **15:00**, según la zona `America/Costa_Rica`. Pulsar el botón de solicitud de entrega **fuera de horario no fuerza una venta**.
 
-## Interfaz y API
+### Prueba manual reproducible (Alajuela y San José)
 
-El servidor HTTP publica los recursos de src/main/resources/convitec/web.
+1. Iniciar **SJO** en `8083` y **ALA** en `8082`, conectadas al mismo RabbitMQ.
+2. En San José crear producto: código `REM001`, nombre `Café`, categoría `Bebidas`, precio `1500`. Después agregar **10 unidades**.
+3. En Alajuela abrir el catálogo global y comprobar que aparece `REM001` con disponibilidad en San José.
+4. En Alajuela registrar el pedido `PED-001`, destino `Heredia` y línea de detalle `REM001,2,1500.00`.
+5. Comprobar que se confirma por **₡3000** y que San José pasa de **10 a 8 unidades**.
+6. Intentar `PED-002` con destino `Cañas` y detalle `REM001,1,1500.00`. Debe rechazarse por destino inalcanzable y mantener **8 unidades** en San José.
+7. Detener ambas sedes con Enter y reiniciarlas con la **misma carpeta de datos**. Verificar que el catálogo, las existencias y los estados de pedidos se recuperan.
 
-| Método | Ruta | Función |
+Utilizar IDs de producto y pedido nuevos si ya existen datos de una prueba anterior. Los pedidos confirmados **no cuentan como ventas entregadas** hasta que se ejecute su salida.
+
+## 8. API HTTP
+
+El frontend se sirve desde `src/main/resources/convitec/web/`. Las respuestas de la API son JSON con campos `codigo`, `mensaje` y `datos`.
+
+| Método | Endpoint | Operación |
 | --- | --- | --- |
-| GET | /api/estado | Salud de la sede |
-| GET | /api/inventario | Inventario local |
-| GET | /api/catalogo | Catálogo global conocido |
-| GET | /api/pedidos | Historial de pedidos |
-| GET | /api/pedidos/pendientes | Pedidos pendientes |
-| POST | /api/pedidos | Registrar y confirmar un pedido |
-| GET | /api/entregas | Entregas pendientes |
-| POST | /api/entregas | Solicitar ejecución |
-| GET | /api/rutas | Rutas Dijkstra |
-| GET | /api/rutas/siguiente | Siguiente destino |
-| GET | /api/ventas | Ventas |
-| GET | /api/estadisticas | Estadísticas |
+| GET | `/api/estado` | Estado del servidor |
+| GET | `/api/inventario` | Inventario local |
+| GET | `/api/catalogo` | Catálogo global |
+| POST | `/api/productos` | Crear un producto local |
+| POST | `/api/inventario/unidades` | Agregar existencias |
+| GET | `/api/pedidos` | Historial de pedidos |
+| POST | `/api/pedidos` | Registrar y coordinar un pedido distribuido |
+| GET | `/api/pedidos/pendientes` | Pedidos no entregados |
+| GET | `/api/entregas` | Entregas pendientes |
+| POST | `/api/entregas` | Solicitar ejecución de una entrega programada |
+| GET | `/api/rutas` | Recorridos programados |
+| GET | `/api/rutas/siguiente` | Siguiente destino |
+| GET | `/api/ventas` | Historial de ventas |
+| GET | `/api/estadisticas` | Estadísticas por sede |
 
-Los POST utilizan application/x-www-form-urlencoded; el formulario actual permite un detalle de producto por pedido. El modelo Java permite más detalles. Los resultados se devuelven como JSON con codigo, mensaje y datos.
+Las solicitudes POST utilizan `application/x-www-form-urlencoded`. Para pedidos, el campo `detalles` acepta líneas en formato `codigo,cantidad,precio`; alternativamente se admiten campos individuales para un producto. La validación y autorización de inventario permanecen en el backend.
 
-**Para sedes recién creadas:** el catálogo y el inventario pueden empezar vacíos. Hay que poblarlos con datos de demostración o con los componentes Java; la interfaz web no proporciona aún un formulario de creación de productos.
+## 9. Compilar y ejecutar pruebas
 
-## UML simplificado de integración
+En PowerShell, desde la raíz del repositorio:
+
+~~~powershell
+# Compilar producción y pruebas.
+New-Item -ItemType Directory -Force out | Out-Null
+$archivos = Get-ChildItem src/main/java,src/test/java -Recurse -Filter *.java | ForEach-Object { $_.FullName }
+javac -encoding UTF-8 -cp "lib/*" -d out $archivos
+Copy-Item src/main/resources/* out/ -Recurse -Force
+
+# Las pruebas distribuidas requieren RabbitMQ disponible.
+$env:CONVITEC_REQUIERE_RABBITMQ = "true"
+
+java -cp "out;lib/*" convitec.web.PruebaFlujoDistribuidoHTTP
+java -cp "out;lib/*" convitec.configuracion.PruebaCuatroProcesosWeb
+java -cp "out;lib/*" convitec.rutas.PruebaSalidasAutomaticas
+java -cp "out;lib/*" convitec.rutas.PruebaReanudarEnEntrega
+java -cp "out;lib/*" convitec.ventas.PruebaEstadisticasVentas
+java -cp "out;lib/*" convitec.persistencia.PruebaPersistenciaRendimiento
+java -cp "out;lib/*" convitec.persistencia.PruebaRecuperacionSnapshot
+~~~
+
+**Verificaciones realizadas el 2 de diciembre de 2026:**
+
+| Prueba | Resultado comprobado |
+| --- | --- |
+| `PruebaFlujoDistribuidoHTTP` | **16/16**, sin errores de `basicAck` al finalizar tras la corrección |
+| `PruebaCuatroProcesosWeb` | **19/19** |
+| `PruebaSalidasAutomaticas` | **10/10** |
+| `PruebaReanudarEnEntrega` | **13/13** |
+| `PruebaEstadisticasVentas` y `PruebaPersistenciaRendimiento` | Ejecutadas correctamente de forma local |
+| Persistencia manual de ALA/SJO | Inventario, pedidos y catálogo recuperados tras reiniciar |
+
+Las cuatro primeras pruebas suman **58 verificaciones correctas y 0 fallidas**, sin contar las restantes suites ni las pruebas manuales.
+
+**Integración continua:** el workflow `.github/workflows/etapa2-integracion.yml` compila producción y pruebas con Java 21, levanta RabbitMQ en GitHub Actions y ejecuta las clases de prueba con método `main`. Última ejecución verificada para `development` antes de actualizar este README: [GitHub Actions — integración correcta](https://github.com/rodriguez0303/Proyecto2_Algoritmos1/actions/runs/46962477619).
+
+Los avisos `SLF4J: Defaulting to no-operation (NOP) logger implementation` pueden aparecer en algunas pruebas: indican falta de un backend de logging, no necesariamente un fallo de integración.
+
+## 10. Organización del proyecto
+
+| Ruta | Responsabilidad |
+| --- | --- |
+| `src/main/java/convitec/estructuras/` | Estructuras de datos propias, como el árbol AVL y listas |
+| `src/main/java/convitec/inventario/` | Existencias locales y catálogo global |
+| `src/main/java/convitec/coordinacion/` | Reservas y abastecimiento entre sedes |
+| `src/main/java/convitec/mensajeria/` | RabbitMQ y mensajes de inventario |
+| `src/main/java/convitec/pedidos/` | Ciclo de vida y estados de pedidos |
+| `src/main/java/convitec/rutas/` | Grafo, Dijkstra y planificador de entregas |
+| `src/main/java/convitec/ventas/` | Ventas y estadísticas |
+| `src/main/java/convitec/persistencia/` | Guardado, restauración y recuperación |
+| `src/main/java/convitec/configuracion/` | Inicio, configuración y cierre de sedes |
+| `src/main/java/convitec/web/` | API HTTP y servicio web |
+| `src/main/resources/convitec/web/` | Interfaz HTML/CSS/JS |
+| `src/main/resources/rutas.json` | Red de distribución |
+| `src/test/java/` | Pruebas automatizadas |
+| `docs/` | Documentos técnicos del proyecto |
+
+### UML simplificado de integración
 
 ~~~mermaid
 classDiagram
@@ -120,13 +307,14 @@ classDiagram
     PlanificadorEntregas --> Dijkstra
 ~~~
 
-Es una vista resumida; el informe DI1–DI4 debe incluir el UML completo con métodos, atributos y multiplicidades.
+Esta vista es **resumida**. El documento de diseño y la defensa deben incluir el UML detallado de las entidades principales y justificar las estructuras y algoritmos seleccionados.
 
-## Limitaciones pendientes
+## 11. Pendientes y limitaciones conocidas
 
-- La interfaz llama a ServicioWeb para registrar pedidos, que aún utiliza el flujo local. Falta conectarla a CoordinadorReservas para pedidos abastecidos entre sedes desde el navegador.
-- Las salidas a las 11:00 y 15:00 requieren comprobar la activación automática del planificador desde la aplicación principal.
-- Se debe verificar la recuperación de turnos y cierres pendientes del planificador después de reiniciar.
-- La escritura de varios archivos de persistencia no constituye una única transacción atómica.
-- El servidor HTTP no tiene autenticación; usar solo en una red de confianza.
-- Faltan una prueba manual real de cuatro procesos entre al menos dos computadoras, datos de demostración y el documento de diseño completo DI1–DI4.
+- **Demostración física:** validar cuatro sedes distribuidas en **al menos dos computadoras** con RabbitMQ real y una red privada.
+- **Documento de diseño:** completar y revisar el informe **DI1–DI4**, las alternativas consideradas, comparativa, justificación y UML detallado, según el enunciado.
+- **Seguridad:** el servidor HTTP actual no tiene autenticación; usarlo exclusivamente en una red de confianza.
+- **Consistencia distribuida:** la recuperación local de archivos y las reservas por mensajes están implementadas y probadas, pero esto no equivale a una transacción ACID global entre todas las sedes.
+- **Registro de eventos:** el aviso del logger SLF4J puede limpiarse incorporando una implementación compatible, sin ser requisito para ejecutar las funcionalidades ya verificadas.
+
+Antes de llevar `development` a `main`, verificar las condiciones de la defensa y que la documentación final corresponda exactamente a la versión entregada.
