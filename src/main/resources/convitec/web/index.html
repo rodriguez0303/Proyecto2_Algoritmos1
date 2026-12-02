@@ -35,15 +35,13 @@
     <div class="columnas">
       <section class="tarjeta">
         <div class="tarjeta-head"><div><span class="eyebrow">NUEVO PEDIDO</span><h2>Registrar pedido</h2></div><span class="etiqueta">Local</span></div>
-        <p class="subtitulo">El precio indicado debe coincidir con el catálogo de la sede. Para esta versión se registra un producto por pedido.</p>
+        <p class="subtitulo">Podés registrar varios productos, uno por línea: código, cantidad, precio. Los precios deben coincidir con el catálogo global.</p>
         <form id="formPedido" class="formulario">
           <label>Identificador del pedido <input name="id" type="text" placeholder="P-001" maxlength="80" required></label>
           <label>Destino de entrega <input name="destino" type="text" placeholder="San José" maxlength="120" required></label>
-          <label>Código del producto <input name="codigoProducto" type="text" placeholder="P001" maxlength="80" required></label>
-          <div class="dos">
-            <label>Cantidad <input name="cantidad" type="number" min="1" max="99999999" value="1" required></label>
-            <label>Precio unitario (₡) <input name="precioUnitario" type="number" min="0" max="999999999999" step="0.01" placeholder="2500" required></label>
-          </div>
+          <label>Productos (código,cantidad,precio por línea)
+            <textarea name="detalles" rows="4" maxlength="4096" placeholder="P001,2,1500.00&#10;P002,1,850.00" required></textarea>
+          </label>
           <button class="boton primario" type="submit">Registrar y confirmar</button>
         </form>
         <div id="resultadoPedido" class="resultado" role="status" aria-live="polite" hidden></div>
@@ -59,6 +57,29 @@
         <div class="nota">La ejecución depende del planificador. Un mensaje de consulta no implica una venta realizada.</div>
       </section>
     </div>
+    <section class="tarjeta consulta">
+      <div class="tarjeta-head"><div><span class="eyebrow">ADMINISTRAR SEDE</span>
+        <h2>Productos e inventario local</h2></div></div>
+      <div class="columnas">
+        <form class="formulario" id="formProducto">
+          <strong>Crear producto</strong>
+          <label>Código <input name="codigo" maxlength="80" required placeholder="P001"></label>
+          <label>Nombre <input name="nombre" maxlength="120" required placeholder="Arroz"></label>
+          <label>Descripción <input name="descripcion" maxlength="500" placeholder="Presentación"></label>
+          <label>Categoría <input name="categoria" maxlength="120" required placeholder="Abarrotes"></label>
+          <label>Precio (₡) <input name="precio" type="number" min="0" step="0.01" required></label>
+          <button class="boton secundario" type="submit">Registrar producto</button>
+          <div class="resultado" id="resultadoProducto" hidden role="status"></div>
+        </form>
+        <form class="formulario" id="formUnidades">
+          <strong>Agregar existencias</strong>
+          <label>Código <input name="codigo" maxlength="80" required placeholder="P001"></label>
+          <label>Cantidad <input name="cantidad" type="number" min="1" max="99999999" required></label>
+          <button class="boton secundario" type="submit">Agregar unidades</button>
+          <div class="resultado" id="resultadoUnidades" hidden role="status"></div>
+        </form>
+      </div>
+    </section>
     <section class="tarjeta consulta">
       <div class="tarjeta-head">
         <div><span class="eyebrow">CONSULTA DE DATOS</span><h2 id="tituloConsulta">Inventario local</h2></div>

@@ -148,6 +148,38 @@ public class ServicioWeb {
         this.coordinadorReservas = coordinadorReservas;
     }
 
+
+    /**
+     * Alta de producto en el catálogo jerárquico de la sede, sin BD.
+     * El producto nace con existencias cero hasta recibir unidades.
+     */
+    public synchronized String crearProducto(String codigo, String nombre,
+            String descripcion, String categoria, BigDecimal precio) {
+        try {
+            Producto producto = new Producto(codigo, nombre, descripcion, categoria, precio);
+            if (!catalogo.insertar(producto)) {
+                return "ERROR: El producto ya existe en el catálogo local.";
+            }
+            Inventario inventario = sedeLocal.getInventario();
+            synchronized (inventario) {
+                if (!inventario.contieneProducto(producto.getCodigo())) {
+                    inventario.registrarProducto(
+                            new convitec.inventario.ExistenciaProducto(producto.getCodigo(), 0));
+                }
+            }
+            try {
+                inventarioGlobal.anunciarCatalogo();
+                inventarioGlobal.sincronizarProducto(producto.getCodigo());
+            } catch (RuntimeException e) {
+                return "ADVERTENCIA: Producto registrado localmente; no se pudo sincronizar "
+                        + "su anuncio con las otras sedes.";
+            }
+            return "PRODUCTO REGISTRADO: " + producto.getCodigo();
+        } catch (IllegalArgumentException e) {
+            return "ERROR: " + e.getMessage();
+        }
+    }
+
     //**********************************************************************
     // METODO REGISTRAR PEDIDO
     //**********************************************************************
