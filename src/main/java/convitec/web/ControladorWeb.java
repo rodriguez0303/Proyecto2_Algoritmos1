@@ -107,7 +107,7 @@ public final class ControladorWeb {
                     obligatorio(campos, "cantidad", 12),
                     obligatorio(campos, "precioUnitario", 32));
         }
-        String respuesta = servicioWeb.registrarPedido(pedido);
+        String respuesta = servicioWeb.registrarPedidoDistribuido(pedido);
         if (respuesta.startsWith("PEDIDO CONFIRMADO")) {
             return RespuestaWeb.exito(201, "Pedido confirmado", respuesta)
                     .agregarDato("idPedido", pedido.getId());

@@ -45,6 +45,7 @@ import convitec.rutas.Entrega;
 // Permite consultar y ejecutar los recorridos de entrega.
 import convitec.rutas.PlanificadorEntregas;
 import convitec.coordinacion.CoordinadorReservas;
+import java.math.BigDecimal;
 
 // Clase encargada de comunicar la interfaz web
 // Permite registrar pedidos, consultar inventarios,
@@ -187,6 +188,15 @@ public class ServicioWeb {
     // Permite registrar un pedido recibido desde la interfaz web,
         // utilizando los pedidos y ventas de la sede local.
     public synchronized String registrarPedido(Pedido pedido) {
+        return registrarPedidoInterno(pedido, false);
+    }
+
+    /** Ruta utilizada por el HTTP y sus formularios con reservas entre sedes. */
+    public synchronized String registrarPedidoDistribuido(Pedido pedido) {
+        return registrarPedidoInterno(pedido, true);
+    }
+
+    private String registrarPedidoInterno(Pedido pedido, boolean distribuido) {
 
         // Verifica que se haya recibido un pedido valido.
         if (pedido == null) {
@@ -277,7 +287,7 @@ public class ServicioWeb {
 
         // Clase GestorPedidos, metodo confirmarPedido(String idPedido).
         // Confirmar el pedido y la reservar sus productos.
-        if (coordinadorReservas != null) {
+        if (distribuido && coordinadorReservas != null) {
             // En producción, primero asignar unidades entre las cuatro sedes.
             // El coordinador confirma reservas, traslada unidades remotas y
             // registra el inventario por mensajes; GestorPedidos no debe
@@ -319,7 +329,7 @@ public class ServicioWeb {
                 // se intenta cancelar el pedido y liberar las reservas.
                     // Si no se logra cancelar, se informa un error.
             boolean cancelado;
-            if (coordinadorReservas != null) {
+            if (distribuido && coordinadorReservas != null) {
                 try {
                     coordinadorReservas.cancelarReserva(pedido.getId());
                     cancelado = true;
