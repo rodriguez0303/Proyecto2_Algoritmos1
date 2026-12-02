@@ -207,6 +207,20 @@ public class Pedido {
     }
 
     /**
+     * Recupera una entrega interrumpida DESPUÉS de restaurar del disco.
+     * Solo su GestorPedidos puede solicitarlo usando el control privado.
+     * Se conserva la reserva existente y se reprograma como CONFIRMADO.
+     */
+    public synchronized boolean recuperarEntregaInterrumpida(Object control) {
+        if (!restaurado || control == null || control != controlEntrega
+                || estado != EstadoPedido.EN_ENTREGA) {
+            return false;
+        }
+        estado = EstadoPedido.CONFIRMADO;
+        return true;
+    }
+
+    /**
      * Cambia el estado validando las transiciones.
      */
     public synchronized void cambiarEstado(EstadoPedido nuevoEstado) {
