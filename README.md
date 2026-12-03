@@ -15,8 +15,9 @@ El proyecto corresponde al curso **CE1103 — Algoritmos y Estructuras de Datos 
 - **Rutas:** cargar el grafo desde `src/main/resources/rutas.json` y calcular recorridos usando Dijkstra desde la ubicación actual.
 - **Despacho programado:** salidas diarias a las **11:00** y **15:00**, hora de Costa Rica. El proceso principal comprueba automáticamente el horario cada 10 segundos mientras está funcionando el servidor web.
 - **Ventas y estadísticas:** registrar pedidos entregados y ventas, consultar historiales, identificar el producto estrella y calcular rendimiento como **monto vendido / tiempo de traslado**.
-- **Persistencia:** cada sede recupera su catálogo, inventario, pedidos, reservas y ventas tras un cierre normal. Hay mecanismos de recuperación de snapshots y de entregas interrumpidas.
+- **Persistencia:** cada sede guarda sus datos después de cada operación del panel web, cada 30 segundos y al cerrar (incluso si se cierra la ventana). Al reiniciar recupera catálogo, inventario, pedidos, reservas y ventas. Hay mecanismos de recuperación de snapshots y de entregas interrumpidas.
 - **Interfaz HTTP:** panel por sede y API para las operaciones principales.
+- **Modo demo e inicio rápido:** opción para ejecutar entregas sin esperar el horario y archivos `.bat` en `ConviTEC-sedes/` para abrir cada sede con doble clic (sección 4).
 
 > **Alcance:** las cuatro sedes pueden ejecutarse en una sola computadora durante las pruebas, pero el enunciado exige **al menos dos computadoras conectadas por red** durante la demostración.
 
@@ -46,7 +47,7 @@ docker ps
 Test-NetConnection localhost -Port 5672
 ~~~
 
-No es necesario volver a ejecutar `docker run` si ya existe el contenedor. En ese caso, utilizar `docker start`.
+No es necesario volver a ejecutar `docker run` si ya existe el contenedor. En ese caso, utilizar `docker start`. Si el contenedor se creó con otro nombre (por ejemplo `rabbitmq`), usar ese nombre: `docker start rabbitmq`. `docker ps -a` muestra los contenedores existentes.
 
 El panel de administración está en **http://localhost:15672/**. Para una prueba realizada **únicamente en la misma computadora**, las credenciales locales predeterminadas son `guest` / `guest`.
 
@@ -55,6 +56,8 @@ El panel de administración está en **http://localhost:15672/**. Para una prueb
 Mantener el puerto `5672` accesible solo en la red privada de la demostración, según las reglas del firewall. No exponer RabbitMQ ni el servidor HTTP a Internet. El panel `15672` del ejemplo queda limitado a la propia computadora.
 
 ## 4. Compilación y ejecución en Windows (PowerShell)
+
+> **Forma rápida en Windows:** doble clic en `ConviTEC-sedes/0-COMPILAR.bat` y luego en el `.bat` de cada sede (ver *Inicio rápido* más abajo). Los comandos siguientes hacen lo mismo de forma manual.
 
 En la raíz del repositorio:
 
@@ -115,7 +118,7 @@ Sin la opción, la sede funciona en **modo normal**: "Solicitar ejecución" fuer
 
 La carpeta [`ConviTEC-sedes/`](ConviTEC-sedes/) tiene archivos `.bat` para compilar y abrir sedes con **doble clic**, sin escribir comandos. Funcionan desde cualquier ubicación del proyecto.
 
-1. Abrir Docker Desktop y ejecutar `docker start rabbitmq`.
+1. Abrir Docker Desktop e iniciar RabbitMQ (`docker start convitec-rabbit`, o el nombre del contenedor, ver sección 3).
 2. Doble clic en **`0-COMPILAR.bat`** (después de cada `git pull` o cambio de código).
 3. Doble clic en el `.bat` de cada sede. Cada uno abre su propia ventana.
 
@@ -131,6 +134,7 @@ También hay archivos para las otras 9 ubicaciones del grafo (Cañas, Puntarenas
 - **No presionar Enter** en la ventana de una sede mientras se usa: Enter la guarda y la cierra.
 - Una sede se abre **una sola vez**, en demo o en normal. Para cambiar de modo: cerrar con Enter y abrir el otro `.bat`; los datos se conservan.
 - Las sedes extra crean su carpeta en `datos/` y su cola en RabbitMQ, y aparecen en el catálogo global de las demás.
+- Los `.bat` usan `localhost` y `guest`/`guest`. Para la defensa en dos computadoras, en la PC que **no** tiene RabbitMQ editar el `.bat` (clic derecho → Editar) y reemplazar `"localhost"` por la IP de la PC 1 y `"guest" "guest"` por el usuario dedicado (sección 5).
 
 ### Argumentos de la aplicación
 
@@ -311,6 +315,15 @@ Los avisos `SLF4J: Defaulting to no-operation (NOP) logger implementation` puede
 | `docs/` | Documentos técnicos del proyecto (incluye `docs/uml/`) |
 | `ConviTEC-sedes/` | Archivos `.bat` para compilar e iniciar sedes con doble clic |
 
+### Diagrama UML de clases
+
+El diagrama UML completo de las entidades principales y sus relaciones está en [`docs/uml/`](docs/uml/):
+
+- Imagen: [`docs/uml/DiagramaUML_ConviTECfinal.svg`](docs/uml/DiagramaUML_ConviTECfinal.svg)
+- Código fuente PlantUML: [`docs/uml/DiagramaUML_ConviTEC.puml`](docs/uml/DiagramaUML_ConviTEC.puml) (se puede regenerar con PlantUML o abrir en https://www.plantuml.com/plantuml)
+
+![Diagrama UML de clases de ConviTEC](docs/uml/DiagramaUML_ConviTECfinal.svg)
+
 ### UML simplificado de integración
 
 ~~~mermaid
@@ -355,12 +368,12 @@ classDiagram
     PlanificadorEntregas --> Dijkstra
 ~~~
 
-Esta vista es **resumida**. El documento de diseño y la defensa deben incluir el UML detallado de las entidades principales y justificar las estructuras y algoritmos seleccionados.
+Esta vista es **resumida** y muestra solo cómo se conectan los módulos al iniciar una sede. El detalle de atributos, métodos y relaciones está en el diagrama UML de clases anterior.
 
 ## 11. Pendientes y limitaciones conocidas
 
 - **Demostración física:** validar cuatro sedes distribuidas en **al menos dos computadoras** con RabbitMQ real y una red privada.
-- **Documento de diseño:** completar y revisar el informe **DI1–DI4**, las alternativas consideradas, comparativa, justificación y UML detallado, según el enunciado.
+- **Documento de diseño (DI1–DI4):** pendiente de agregar a `docs/`. Debe incluir requerimientos con identificador, al menos dos alternativas de solución con diagrama, comparativa, selección, diseño de la solución y validación, según el enunciado.
 - **Seguridad:** el servidor HTTP actual no tiene autenticación; usarlo exclusivamente en una red de confianza.
 - **Consistencia distribuida:** la recuperación local de archivos y las reservas por mensajes están implementadas y probadas, pero esto no equivale a una transacción ACID global entre todas las sedes.
 - **Registro de eventos:** el aviso del logger SLF4J puede limpiarse incorporando una implementación compatible, sin ser requisito para ejecutar las funcionalidades ya verificadas.

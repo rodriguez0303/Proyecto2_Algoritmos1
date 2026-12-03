@@ -3,7 +3,8 @@ CONVITEC - INICIO RAPIDO DE SEDES (Windows, doble clic)
 
 ANTES DE EMPEZAR
 ------------------------------------------------------------------
-1. Docker Desktop abierto y RabbitMQ encendido:   docker start rabbitmq
+1. Docker Desktop abierto y RabbitMQ encendido:   docker start convitec-rabbit
+   (o el nombre de su contenedor, por ejemplo: docker start rabbitmq)
 2. Doble clic en 0-COMPILAR.bat  (cada vez que cambie el codigo o haga git pull)
 3. Doble clic en el .bat de cada sede que quiera abrir.
 
