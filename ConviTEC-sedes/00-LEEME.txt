@@ -1,0 +1,50 @@
+CONVITEC - INICIO RAPIDO DE SEDES (Windows, doble clic)
+==================================================================
+
+ANTES DE EMPEZAR
+------------------------------------------------------------------
+1. Docker Desktop abierto y RabbitMQ encendido:   docker start rabbitmq
+2. Doble clic en 0-COMPILAR.bat  (cada vez que cambie el codigo o haga git pull)
+3. Doble clic en el .bat de cada sede que quiera abrir.
+
+LAS 4 SEDES DEL PROYECTO
+------------------------------------------------------------------
+Sede        Codigo  Puerto  Demo                    Normal
+Liberia     LIB     8081    1-Liberia-DEMO.bat      4-Liberia-NORMAL.bat
+San Jose    SJO     8083    2-SanJose-DEMO.bat      5-SanJose-NORMAL.bat
+Limon       LIM     8084    3-Limon-DEMO.bat        6-Limon-NORMAL.bat
+Alajuela    ALA     8082    7-Alajuela-DEMO.bat     8-Alajuela-NORMAL.bat
+
+SEDES EXTRA (opcionales, resto de ubicaciones del grafo)
+------------------------------------------------------------------
+Sede        Codigo  Puerto  Demo                    Normal
+Canas       CAN     8085    10-Canas-DEMO.bat       11-Canas-NORMAL.bat
+Puntarenas  PUN     8086    12-Puntarenas-DEMO.bat  13-Puntarenas-NORMAL.bat
+Orotina     ORO     8087    14-Orotina-DEMO.bat     15-Orotina-NORMAL.bat
+Heredia     HER     8088    16-Heredia-DEMO.bat     17-Heredia-NORMAL.bat
+Cartago     CAR     8089    18-Cartago-DEMO.bat     19-Cartago-NORMAL.bat
+Paraiso     PAR     8090    20-Paraiso-DEMO.bat     21-Paraiso-NORMAL.bat
+Turrialba   TUR     8091    22-Turrialba-DEMO.bat   23-Turrialba-NORMAL.bat
+Guapiles    GUA     8092    24-Guapiles-DEMO.bat    25-Guapiles-NORMAL.bat
+Siquirres   SIQ     8093    26-Siquirres-DEMO.bat   27-Siquirres-NORMAL.bat
+
+Otra sede con datos a eleccion: 9-OTRA-SEDE.bat (pregunta ubicacion, codigo, puerto y modo)
+
+PANEL WEB:  http://localhost:PUERTO/     (ejemplo: Liberia -> http://localhost:8081/)
+
+MODOS
+------------------------------------------------------------------
+- DEMO:   "Solicitar ejecucion" (modulo Entregas) entrega de inmediato, a cualquier hora.
+- NORMAL: las entregas salen solas solo a las 11:00 y 15:00 (hora de Costa Rica).
+
+REGLAS
+------------------------------------------------------------------
+- No presione Enter en la ventana de una sede: se apaga (guarda y cierra).
+- Para cerrar una sede: Enter en su ventana.
+- Una sede solo puede estar abierta una vez (en demo O en normal).
+- Para cambiar de modo: cerrar con Enter y abrir el otro .bat. Los datos se conservan.
+- Los datos de cada sede quedan en la carpeta datos\CODIGO del proyecto.
+- Liberia y Canas estan aisladas del resto del grafo: solo entregan entre ellas.
+- Las sedes extra crean su carpeta en datos\ y su cola en RabbitMQ, y aparecen en el
+  catalogo global de las demas. Para quitarlas: borrar datos\CODIGO y su cola en
+  http://localhost:15672 (pestana Queues).

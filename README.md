@@ -101,11 +101,36 @@ java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "LIM" "Limón" "l
 
 ### Modo demo (entregas sin esperar el horario)
 
-Las entregas normalmente salen solo a las **11:00** y **15:00**. Para pruebas o la defensa, agregar `-Dconvitec.modoDemo=true` después de `java`; así, "Solicitar ejecución" en **Entregas** ejecuta de inmediato el recorrido pendiente de la sede (el ID aparece en **Rutas**):
+Las entregas normalmente salen solo a las **11:00** y **15:00**. Para pruebas o la defensa, agregar `"-Dconvitec.modoDemo=true"` después de `java`; así, "Solicitar ejecución" en **Entregas** ejecuta de inmediato el recorrido pendiente de la sede (el ID aparece en **Rutas**).
+
+> **Importante en PowerShell:** la opción debe ir **entre comillas**. Sin comillas, PowerShell la corta en el punto y Java muestra `Could not find or load main class .modoDemo=true`.
 
 ~~~powershell
-java -Dconvitec.modoDemo=true -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "SJO" "San José" "localhost" 5672 "guest" "guest" 8083 "datos" "src/main/resources/rutas.json" "San José"
+java "-Dconvitec.modoDemo=true" -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "SJO" "San José" "localhost" 5672 "guest" "guest" 8083 "datos" "src/main/resources/rutas.json" "San José"
 ~~~
+
+Sin la opción, la sede funciona en **modo normal**: "Solicitar ejecución" fuera de horario no entrega, y a las 11:00 o 15:00 la salida ocurre sola (el programador revisa cada 10 segundos). Cada horario se ejecuta **una sola vez por día** en cada proceso: para repetir una prueba retrocediendo el reloj de la PC, reiniciar la sede o usar el otro horario.
+
+### Inicio rápido en Windows: carpeta `ConviTEC-sedes`
+
+La carpeta [`ConviTEC-sedes/`](ConviTEC-sedes/) tiene archivos `.bat` para compilar y abrir sedes con **doble clic**, sin escribir comandos. Funcionan desde cualquier ubicación del proyecto.
+
+1. Abrir Docker Desktop y ejecutar `docker start rabbitmq`.
+2. Doble clic en **`0-COMPILAR.bat`** (después de cada `git pull` o cambio de código).
+3. Doble clic en el `.bat` de cada sede. Cada uno abre su propia ventana.
+
+| Sede | Código | Puerto | Modo demo | Modo normal |
+| --- | --- | --- | --- | --- |
+| Liberia | `LIB` | 8081 | `1-Liberia-DEMO.bat` | `4-Liberia-NORMAL.bat` |
+| San José | `SJO` | 8083 | `2-SanJose-DEMO.bat` | `5-SanJose-NORMAL.bat` |
+| Limón | `LIM` | 8084 | `3-Limon-DEMO.bat` | `6-Limon-NORMAL.bat` |
+| Alajuela | `ALA` | 8082 | `7-Alajuela-DEMO.bat` | `8-Alajuela-NORMAL.bat` |
+
+También hay archivos para las otras 9 ubicaciones del grafo (Cañas, Puntarenas, Orotina, Heredia, Cartago, Paraíso, Turrialba, Guápiles y Siquirres, puertos 8085 a 8093) y `9-OTRA-SEDE.bat`, que pregunta ubicación, código, puerto y modo. La lista completa está en `ConviTEC-sedes/00-LEEME.txt`.
+
+- **No presionar Enter** en la ventana de una sede mientras se usa: Enter la guarda y la cierra.
+- Una sede se abre **una sola vez**, en demo o en normal. Para cambiar de modo: cerrar con Enter y abrir el otro `.bat`; los datos se conservan.
+- Las sedes extra crean su carpeta en `datos/` y su cola en RabbitMQ, y aparecen en el catálogo global de las demás.
 
 ### Argumentos de la aplicación
 
@@ -175,7 +200,7 @@ Cada sede dispone de sus propias consultas y formularios:
 - **Rutas y entregas:** visualizar recorridos programados y solicitar una entrega por ID.
 - **Ventas y estadísticas:** consultar historial, producto estrella y rendimiento.
 
-Las entregas se ejecutan únicamente durante el minuto de salida de las **11:00** y **15:00**, según la zona `America/Costa_Rica`. Pulsar el botón de solicitud de entrega **fuera de horario no fuerza una venta**.
+Las entregas se ejecutan únicamente durante el minuto de salida de las **11:00** y **15:00**, según la zona `America/Costa_Rica`. Pulsar el botón de solicitud de entrega **fuera de horario no fuerza una venta** (salvo en modo demo, ver sección 4).
 
 ### Prueba manual reproducible (Alajuela y San José)
 
@@ -246,6 +271,20 @@ java -cp "out;lib/*" convitec.persistencia.PruebaRecuperacionSnapshot
 | `PruebaEstadisticasVentas` y `PruebaPersistenciaRendimiento` | Ejecutadas correctamente de forma local |
 | Persistencia manual de ALA/SJO | Inventario, pedidos y catálogo recuperados tras reiniciar |
 
+**Pruebas manuales con LIB, SJO, LIM y sedes extra (2 de diciembre de 2026), iniciadas con `ConviTEC-sedes/`:**
+
+| Prueba | Resultado comprobado |
+| --- | --- |
+| Persistencia al cerrar y reabrir una sede | Productos, unidades, reservas, pedidos y ventas se conservan |
+| Pedido con productos de otra sede | Las unidades se reservan en la sede proveedora y el catálogo muestra la información del producto |
+| Modo demo | "Solicitar ejecución" entrega de inmediato y registra la venta en la sede del pedido |
+| Modo normal fuera de horario | No entrega ni registra venta |
+| Modo normal a las 11:00 y 15:00 | La salida ocurre sola; pedido con varios productos entregado y venta de ₡5000 registrada |
+| Misma salida dos veces en el día | No se repite (protección contra entregas duplicadas) |
+| Destino inválido (`Limon` sin tilde) y ID de pedido repetido | Rechazados sin reservar unidades |
+| Producto estrella | El producto con más ingresos (TV, ₡450 000) |
+| Pedidos de menor rendimiento | Chicle a Limón: ₡750 / 180 min = ₡4,17 por minuto, menor que TV a Heredia (₡22 500 por minuto) |
+
 Las cuatro primeras pruebas suman **58 verificaciones correctas y 0 fallidas**, sin contar las restantes suites ni las pruebas manuales.
 
 **Integración continua:** el workflow `.github/workflows/etapa2-integracion.yml` compila producción y pruebas con Java 21, levanta RabbitMQ en GitHub Actions y ejecuta las clases de prueba con método `main`. Última ejecución verificada para `development` antes de actualizar este README: [GitHub Actions — integración correcta](https://github.com/rodriguez0303/Proyecto2_Algoritmos1/actions/runs/46962477619).
@@ -269,7 +308,8 @@ Los avisos `SLF4J: Defaulting to no-operation (NOP) logger implementation` puede
 | `src/main/resources/convitec/web/` | Interfaz HTML/CSS/JS |
 | `src/main/resources/rutas.json` | Red de distribución |
 | `src/test/java/` | Pruebas automatizadas |
-| `docs/` | Documentos técnicos del proyecto |
+| `docs/` | Documentos técnicos del proyecto (incluye `docs/uml/`) |
+| `ConviTEC-sedes/` | Archivos `.bat` para compilar e iniciar sedes con doble clic |
 
 ### UML simplificado de integración
 
