@@ -45,6 +45,13 @@
           <button class="boton primario" type="submit">Registrar y confirmar</button>
         </form>
         <div id="resultadoPedido" class="resultado" role="status" aria-live="polite" hidden></div>
+        <form id="formCancelar" class="formulario">
+          <strong>Cancelar pedido</strong>
+          <p class="subtitulo">Solo pedidos pendientes o confirmados (no en entrega ni entregados). Se liberan sus reservas.</p>
+          <label>Identificador del pedido <input name="id" type="text" placeholder="P-001" maxlength="80" required></label>
+          <button class="boton secundario" type="submit">Cancelar pedido</button>
+        </form>
+        <div id="resultadoCancelar" class="resultado" role="status" aria-live="polite" hidden></div>
       </section>
       <section class="tarjeta">
         <div class="tarjeta-head"><div><span class="eyebrow">DISTRIBUCIÓN</span><h2>Ejecutar entrega</h2></div><span class="etiqueta">11:00 / 15:00</span></div>

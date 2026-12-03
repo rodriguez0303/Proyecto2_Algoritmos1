@@ -55,6 +55,8 @@ public final class ControladorWeb {
                     yield soloGet(req, () ->
                             RespuestaWeb.exito(servicioWeb.consultarHistorialPedidos()));
                 }
+                case "/api/pedidos/cancelar" -> "POST".equals(metodo)
+                        ? cancelarPedido(req) : metodoNoPermitido(req, "POST");
                 case "/api/pedidos/pendientes" -> soloGet(req, () ->
                         RespuestaWeb.exito(servicioWeb.consultarPedidosNoEntregados()));
                 case "/api/entregas" -> {
@@ -121,6 +123,22 @@ public final class ControladorWeb {
     }
 
 
+    /** POST /api/pedidos/cancelar con el campo id: cancela y libera reservas. */
+    public RespuestaWeb cancelarPedido(HttpExchange req) throws IOException {
+        String id = obligatorio(leerFormulario(req), "id", 80);
+        String respuesta = servicioWeb.cancelarPedido(id);
+        if (respuesta.startsWith("PEDIDO CANCELADO")) {
+            return RespuestaWeb.exito(200, "Pedido cancelado", respuesta)
+                    .agregarDato("idPedido", id);
+        }
+        if (respuesta.startsWith("PEDIDO NO ENCONTRADO")) {
+            return RespuestaWeb.error(404, "Pedido no encontrado")
+                    .agregarDato("resultado", respuesta);
+        }
+        return RespuestaWeb.error(409, "Pedido no cancelado")
+                .agregarDato("resultado", respuesta);
+    }
+
     private static void agregarDetalle(Pedido pedido, String codigo, String cantidad,
                                       String precioTexto) {
         if (codigo.isBlank() || codigo.length() > 80
@@ -140,6 +158,9 @@ public final class ControladorWeb {
                         : opcional(campos, "descripcion", 500),
                 obligatorio(campos, "categoria", 120),
                 new BigDecimal(obligatorio(campos, "precio", 32)));
+        if (ServicioWeb.esAvisoSinGuardar(respuesta)) {
+            return RespuestaWeb.error(500, respuesta);
+        }
         return respuesta.startsWith("ERROR")
                 ? RespuestaWeb.error(409, respuesta)
                 : RespuestaWeb.exito(201, "Producto registrado", respuesta);
@@ -153,6 +174,9 @@ public final class ControladorWeb {
         }
         String respuesta = servicioWeb.agregarUnidades(
                 obligatorio(campos, "codigo", 80), Integer.parseInt(cantidad));
+        if (ServicioWeb.esAvisoSinGuardar(respuesta)) {
+            return RespuestaWeb.error(500, respuesta);
+        }
         return respuesta.startsWith("ERROR")
                 ? RespuestaWeb.error(409, respuesta)
                 : RespuestaWeb.exito(respuesta);

@@ -19,7 +19,8 @@ public class PlanificadorEntregas {
 
     private final GrafoDistribucion grafo;
     private final Dijkstra dijkstra;
-    private final ListaEnlazada<Pedido> pedidosPendientes = new ListaEnlazada<>();
+    // No es final: retirarPedido() la reemplaza al cancelar un pedido.
+    private ListaEnlazada<Pedido> pedidosPendientes = new ListaEnlazada<>();
     private final ListaEnlazada<Pedido> iniciados = new ListaEnlazada<>();
     private final GestorPedidos gestor;
     private final String verticeOrigen;
@@ -106,6 +107,33 @@ public class PlanificadorEntregas {
             throw new IllegalArgumentException("Pedido duplicado: " + pedido.getId());
         }
         pedidosPendientes.agregar(pedido);
+    }
+
+    /**
+     * Quita de la planificación un pedido cancelado por el usuario, para que
+     * no siga apareciendo en los recorridos ni en las incidencias.
+     * Retorna true si el pedido estaba en la lista de pendientes.
+     */
+    public synchronized boolean retirarPedido(String idPedido) {
+        if (idPedido == null) {
+            return false;
+        }
+        // ListaEnlazada no tiene eliminación: se reconstruye sin el pedido.
+        boolean encontrado = false;
+        ListaEnlazada<Pedido> restantes = new ListaEnlazada<>();
+        for (int i = 0; i < pedidosPendientes.tamaño(); i++) {
+            Pedido pedido = pedidosPendientes.obtener(i);
+            if (pedido.getId().equals(idPedido)) {
+                encontrado = true;
+            } else {
+                restantes.agregar(pedido);
+            }
+        }
+        if (!encontrado) {
+            return false;
+        }
+        pedidosPendientes = restantes;
+        return true;
     }
 
     /**

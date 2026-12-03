@@ -176,9 +176,18 @@ public class ServicioWeb {
             return null;
         } catch (RuntimeException error) {
             System.err.println("[ConviTEC] Error de persistencia inmediata: " + error);
-            return "ADVERTENCIA: El cambio se aplico en memoria pero no pudo guardarse "
-                    + "en disco. No repita la operacion; revise los archivos y el error.";
+            return AVISO_SIN_GUARDAR;
         }
+    }
+
+    // Texto que indica que el cambio quedó en memoria pero no en disco.
+    private static final String AVISO_SIN_GUARDAR =
+            "ADVERTENCIA: El cambio se aplico en memoria pero no pudo guardarse "
+            + "en disco. No repita la operacion; revise los archivos y el error.";
+
+    /** true si la respuesta avisa que el cambio no pudo guardarse en disco. */
+    public static boolean esAvisoSinGuardar(String respuesta) {
+        return respuesta != null && respuesta.contains(AVISO_SIN_GUARDAR);
     }
 
     /**
@@ -390,6 +399,66 @@ public class ServicioWeb {
                 + "\nDestino: " + pedido.getDestino()
                 + "\nMonto total (CRC): "
                 + pedido.getTotal().toPlainString();
+    }
+
+
+    //**********************************************************************
+    // METODO CANCELAR PEDIDO
+    //**********************************************************************
+
+    /**
+     * Cancela un pedido pendiente o confirmado de esta sede y libera sus reservas.
+     *
+     * Con coordinador distribuido se usa CoordinadorReservas.cancelarReserva(),
+     * que devuelve lo apartado en otras sedes (reserva pendiente) o libera las
+     * reservas locales (reserva confirmada; las unidades trasladadas quedan
+     * disponibles en esta sede). Sin coordinador, o si el pedido no tiene
+     * asignación distribuida, se usa GestorPedidos.cancelarPedido().
+     *
+     * Un pedido en entrega, entregado o ya cancelado no se puede cancelar.
+     *
+     * Respuestas: "PEDIDO CANCELADO: ...", "PEDIDO NO ENCONTRADO: ..." o "ERROR: ...".
+     */
+    public synchronized String cancelarPedido(String idPedido) {
+        if (idPedido == null || idPedido.isBlank()) {
+            return "ERROR: Debe indicar el id del pedido.";
+        }
+
+        Pedido pedido = gestorPedidos.buscarPedido(idPedido);
+        if (pedido == null) {
+            return "PEDIDO NO ENCONTRADO: " + idPedido;
+        }
+
+        EstadoPedido estado = pedido.getEstado();
+        if (estado != EstadoPedido.PENDIENTE && estado != EstadoPedido.CONFIRMADO) {
+            return "ERROR: El pedido " + idPedido + " está " + estado
+                    + "; solo se pueden cancelar pedidos pendientes o confirmados.";
+        }
+
+        if (coordinadorReservas != null) {
+            try {
+                coordinadorReservas.cancelarReserva(idPedido);
+            } catch (IllegalArgumentException sinAsignacion) {
+                // El pedido no pasó por el coordinador (por ejemplo, flujo local).
+                gestorPedidos.cancelarPedido(idPedido);
+            } catch (IllegalStateException e) {
+                return "ERROR: " + e.getMessage();
+            }
+        } else {
+            gestorPedidos.cancelarPedido(idPedido);
+        }
+
+        if (pedido.getEstado() != EstadoPedido.CANCELADO) {
+            return "ERROR: No fue posible cancelar el pedido " + idPedido
+                    + ". Puede haber una entrega en curso; intente de nuevo.";
+        }
+
+        // Clase PlanificadorEntregas, metodo retirarPedido(String idPedido).
+            // El pedido deja de considerarse para los recorridos de entrega.
+        planificador.retirarPedido(idPedido);
+
+        return "PEDIDO CANCELADO: " + idPedido
+                + "\nLas reservas del pedido fueron liberadas.";
     }
 
 

@@ -11,13 +11,13 @@ El proyecto corresponde al curso **CE1103 — Algoritmos y Estructuras de Datos 
 - **Sedes independientes:** Liberia (`LIB`), Alajuela (`ALA`), San José (`SJO`) y Limón (`LIM`). Cada proceso administra su inventario, pedidos y ventas.
 - **Inventario local y catálogo global:** registrar productos, agregar unidades, consultar cantidades por sede y sincronizar cambios mediante RabbitMQ.
 - **Pedidos distribuidos:** registrar uno o varios productos desde la interfaz web, incluso cuando el inventario pertenece a otra sede. El sistema coordina el abastecimiento, valida existencias y actualiza las sedes involucradas.
-- **Validación y cancelación:** rechazar destinos inalcanzables, falta de inventario y pedidos duplicados, sin dejar descuentos indebidos.
+- **Validación y cancelación:** rechazar destinos inalcanzables, falta de inventario y pedidos duplicados, sin dejar descuentos indebidos. El dependiente también puede **cancelar desde la web** un pedido pendiente o confirmado (todavía no en entrega); se liberan sus reservas y sale de la planificación de rutas.
 - **Rutas:** cargar el grafo desde `src/main/resources/rutas.json` y calcular recorridos usando Dijkstra desde la ubicación actual.
 - **Despacho programado:** salidas diarias a las **11:00** y **15:00**, hora de Costa Rica. El proceso principal comprueba automáticamente el horario cada 10 segundos mientras está funcionando el servidor web.
 - **Ventas y estadísticas:** registrar pedidos entregados y ventas, consultar historiales, identificar el producto estrella y calcular rendimiento como **monto vendido / tiempo de traslado**.
-- **Persistencia:** cada sede guarda sus datos después de cada operación del panel web, cada 30 segundos y al cerrar (incluso si se cierra la ventana). Al reiniciar recupera catálogo, inventario, pedidos, reservas y ventas. Hay mecanismos de recuperación de snapshots y de entregas interrumpidas.
+- **Persistencia:** cada sede guarda sus datos después de cada operación del panel web, cada 30 segundos y al cerrar (incluso si se cierra la ventana). Una operación web solo se confirma al navegador si quedó escrita en disco; si el guardado falla, la respuesta es un error **500** que lo indica. Al reiniciar recupera catálogo, inventario, pedidos, reservas y ventas. Hay mecanismos de recuperación de snapshots y de entregas interrumpidas.
 - **Interfaz HTTP:** panel por sede y API para las operaciones principales.
-- **Modo demo e inicio rápido:** opción para ejecutar entregas sin esperar el horario y archivos `.bat` en `ConviTEC-sedes/` para abrir cada sede con doble clic (sección 4).
+- **Modo demo e inicio rápido:** opción para ejecutar entregas sin esperar el horario y archivos `.bat` en `ConviTEC-sedes/` para abrir cada sede con doble clic, en una sola computadora o en la configuración distribuida (sección 4).
 
 > **Alcance:** las cuatro sedes pueden ejecutarse en una sola computadora durante las pruebas, pero el enunciado exige **al menos dos computadoras conectadas por red** durante la demostración.
 
@@ -120,7 +120,7 @@ La carpeta [`ConviTEC-sedes/`](ConviTEC-sedes/) tiene archivos `.bat` para compi
 
 **Orden de inicio:**
 
-1. Abrir Docker Desktop e iniciar RabbitMQ (`docker start convitec-rabbit`, o el nombre del contenedor, ver sección 3). Sin RabbitMQ las sedes no se comunican.
+1. Abrir Docker Desktop e iniciar RabbitMQ (`docker start convitec-rabbit`, o el nombre del contenedor, ver sección 3). Sin RabbitMQ las sedes no se comunican. En la configuración distribuida, RabbitMQ corre solo en una computadora y las demás usan `config-local.bat` (ver *Configuración de los `.bat`* más abajo).
 2. Doble clic en **`0-COMPILAR.bat`** (después de cada `git pull` o cambio de código).
 3. Doble clic en el `.bat` de cada sede. **Cada sede abre su propia ventana de terminal**, que es su proceso independiente: no cerrarla mientras se usa.
 4. Abrir el panel web de cada sede en el navegador: `http://localhost:PUERTO/`.
@@ -142,7 +142,7 @@ La carpeta [`ConviTEC-sedes/`](ConviTEC-sedes/) tiene archivos `.bat` para compi
 | Salidas de entrega | Al presionar "Solicitar ejecución" en **Entregas**, a cualquier hora | Solo a las **11:00** y **15:00**, automáticamente |
 | "Solicitar ejecución" fuera de horario | Entrega de inmediato | No entrega ("No se registraron pedidos entregados") |
 | Mensaje al iniciar | `MODO DEMO: ...` | Ninguno |
-| Datos | Los mismos (`datos/CODIGO`) | Los mismos (`datos/CODIGO`) |
+| Datos | Los mismos (`CARPETA_DATOS/CODIGO`) | Los mismos (`CARPETA_DATOS/CODIGO`) |
 
 Sugerencia para la defensa: iniciar en **demo** para recorrer pedido → ruta → entrega → venta → estadísticas, y luego reiniciar una sede en **normal** para mostrar que fuera de horario no entrega.
 
@@ -150,8 +150,26 @@ También hay archivos (opcionales) para las otras 9 ubicaciones del grafo (Caña
 
 - **No presionar Enter** en la ventana de una sede mientras se usa: Enter la guarda y la cierra.
 - Una sede se abre **una sola vez**, en demo o en normal. Para cambiar de modo: cerrar con Enter y abrir el otro `.bat`; los datos se conservan.
-- Las sedes extra crean su carpeta en `datos/` y su cola en RabbitMQ, y aparecen en el catálogo global de las demás.
-- Los `.bat` usan `localhost` y `guest`/`guest`. Para la defensa en dos computadoras, en la PC que **no** tiene RabbitMQ editar el `.bat` (clic derecho → Editar) y reemplazar `"localhost"` por la IP de la PC 1 y `"guest" "guest"` por el usuario dedicado (sección 5).
+- Las sedes extra crean su carpeta en `CARPETA_DATOS` y su cola en RabbitMQ, y aparecen en el catálogo global de las demás.
+
+#### Configuración de los `.bat` (local o distribuida)
+
+Ningún `.bat` de sede tiene la conexión escrita a mano: todos llaman a [`ConviTEC-sedes/config.bat`](ConviTEC-sedes/config.bat), que define estas variables:
+
+| Variable | Valor por defecto | Uso |
+| --- | --- | --- |
+| `RABBIT_HOST` | `localhost` | Host o IP de RabbitMQ |
+| `RABBIT_PUERTO` | `5672` | Puerto AMQP |
+| `RABBIT_USUARIO` / `RABBIT_CLAVE` | `guest` / `guest` | Credenciales de RabbitMQ |
+| `CARPETA_DATOS` | `datos` | Carpeta base de los datos de las sedes |
+| `RUTA_GRAFO` | `src/main/resources/rutas.json` | JSON del grafo |
+
+- **Una sola computadora:** no hay que cambiar nada; se usan los valores por defecto.
+- **Configuración distribuida (Tailscale o red local):** en **cada** computadora copiar `ConviTEC-sedes/config-local.EJEMPLO.bat` como `ConviTEC-sedes/config-local.bat` y poner la IP del equipo con RabbitMQ (por ejemplo su IP de Tailscale `100.x.y.z`), el **usuario dedicado** con su contraseña y `CARPETA_DATOS=datos-distribuido`. Todas las computadoras deben apuntar al **mismo** RabbitMQ con el **mismo** usuario, y cada una abre solo sus propias sedes.
+- `config-local.bat` está en `.gitignore`: las credenciales **no se suben** al repositorio. Tampoco se versionan las carpetas `datos/` ni `datos-distribuido/`.
+- Al abrir una sede, la ventana muestra el RabbitMQ, el usuario y la carpeta de datos en uso, y si se leyó `config-local.bat`. **Revisarlo antes de operar**: si una sede abre con otra carpeta de datos, verá datos distintos a los esperados.
+- Las variables también pueden definirse como variables de entorno antes de abrir el `.bat`; `config-local.bat`, si existe, tiene prioridad.
+- En la contraseña no usar los caracteres `!` ni `%`, porque los `.bat` los interpretan.
 
 ### Argumentos de la aplicación
 
@@ -177,10 +195,10 @@ La clase `convitec.configuracion.AplicacionConviTEC` recibe, en este orden:
 | PC 1 | RabbitMQ, Liberia (`8081`), San José (`8083`) |
 | PC 2 | Alajuela (`8082`), Limón (`8084`) |
 
-1. Conectar ambas computadoras a la **misma red privada**. En la PC 1 ejecutar `ipconfig` y localizar su dirección IPv4 de la red local.
+1. Conectar ambas computadoras a la **misma red privada** (red local o **Tailscale**). En la PC 1 obtener su IP: `ipconfig` en red local, o la IP `100.x.y.z` que muestra Tailscale.
 2. Iniciar RabbitMQ en la PC 1 y crear un **usuario dedicado** con permisos en el virtual host `/`. Permitir TCP `5672` únicamente desde la red privada.
 3. Clonar o actualizar el proyecto en **ambas computadoras** y compilarlo localmente, usando las instrucciones del apartado 4. El JSON de rutas debe existir en cada equipo.
-4. En cada comando de ejecución sustituir `localhost` por la **IP IPv4 de la PC 1**, y reemplazar `guest` / `guest` por las credenciales del usuario dedicado.
+4. Con los `.bat`: crear `ConviTEC-sedes/config-local.bat` en **ambas** computadoras con la IP de la PC 1, el usuario dedicado y `CARPETA_DATOS=datos-distribuido` (sección 4, *Configuración de los `.bat`*). Con comandos manuales: sustituir `localhost` por la **IP de la PC 1**, `guest` / `guest` por las credenciales del usuario dedicado y `datos` por `datos-distribuido`.
 5. Iniciar dos sedes en cada equipo, con sus respectivos códigos y puertos del apartado 4. Usar una terminal independiente por proceso.
 6. Comprobar desde la PC 2 que RabbitMQ responde:
 
@@ -217,6 +235,7 @@ Cada sede dispone de sus propias consultas y formularios:
 - **Inventario local:** consultar existencias de la sede.
 - **Catálogo global:** consultar productos y disponibilidad conocida de otras sedes.
 - **Registrar pedido:** indicar ID, destino y productos. Se permiten varios productos, **uno por línea**, con formato `codigo,cantidad,precio` y un máximo de **24 líneas**. El precio debe coincidir con el catálogo.
+- **Cancelar pedido:** indicar el ID de un pedido **pendiente o confirmado**. Pide confirmación, libera sus reservas y lo quita de las rutas. Un pedido en entrega, entregado o ya cancelado no se puede cancelar. Si el pedido usó unidades de otra sede, esas unidades ya fueron trasladadas y quedan disponibles en la sede del pedido.
 - **Pedidos:** historial completo y pendientes de entrega.
 - **Rutas y entregas:** visualizar recorridos programados y solicitar una entrega por ID.
 - **Ventas y estadísticas:** consultar historial, producto estrella y rendimiento.
@@ -248,6 +267,7 @@ El frontend se sirve desde `src/main/resources/convitec/web/`. Las respuestas de
 | POST | `/api/inventario/unidades` | Agregar existencias |
 | GET | `/api/pedidos` | Historial de pedidos |
 | POST | `/api/pedidos` | Registrar y coordinar un pedido distribuido |
+| POST | `/api/pedidos/cancelar` | Cancelar un pedido pendiente o confirmado (campo `id`) y liberar sus reservas |
 | GET | `/api/pedidos/pendientes` | Pedidos no entregados |
 | GET | `/api/entregas` | Entregas pendientes |
 | POST | `/api/entregas` | Solicitar ejecución de una entrega programada |
@@ -257,6 +277,17 @@ El frontend se sirve desde `src/main/resources/convitec/web/`. Las respuestas de
 | GET | `/api/estadisticas` | Estadísticas por sede |
 
 Las solicitudes POST utilizan `application/x-www-form-urlencoded`. Para pedidos, el campo `detalles` acepta líneas en formato `codigo,cantidad,precio`; alternativamente se admiten campos individuales para un producto. La validación y autorización de inventario permanecen en el backend.
+
+**Códigos de respuesta de las operaciones POST:**
+
+| Código | Significado |
+| --- | --- |
+| `200` / `201` | Operación aplicada **y guardada en disco** |
+| `400` | Formulario inválido o campo faltante |
+| `404` | Pedido inexistente (`/api/pedidos/cancelar`) |
+| `405` | Método no permitido |
+| `409` | Operación rechazada por una regla del negocio (pedido duplicado, sin existencias, destino inalcanzable, pedido que ya no se puede cancelar…) |
+| `500` | Error interno, o la operación se aplicó en memoria pero **no pudo guardarse en disco**. En ese caso no repetirla: revisar la consola de la sede y la carpeta de datos |
 
 ## 9. Compilar y ejecutar pruebas
 
@@ -273,6 +304,7 @@ Copy-Item src/main/resources/* out/ -Recurse -Force
 $env:CONVITEC_REQUIERE_RABBITMQ = "true"
 
 java -cp "out;lib/*" convitec.web.PruebaFlujoDistribuidoHTTP
+java -cp "out;lib/*" convitec.web.PruebaCancelacionYGuardadoWeb
 java -cp "out;lib/*" convitec.configuracion.PruebaCuatroProcesosWeb
 java -cp "out;lib/*" convitec.rutas.PruebaSalidasAutomaticas
 java -cp "out;lib/*" convitec.rutas.PruebaReanudarEnEntrega
@@ -285,7 +317,8 @@ java -cp "out;lib/*" convitec.persistencia.PruebaRecuperacionSnapshot
 
 | Prueba | Resultado comprobado |
 | --- | --- |
-| `PruebaFlujoDistribuidoHTTP` | **16/16**, sin errores de `basicAck` al finalizar tras la corrección |
+| `PruebaFlujoDistribuidoHTTP` | **21/21**, incluye cancelar desde la web un pedido con abastecimiento remoto; sin errores de `basicAck` al finalizar |
+| `PruebaCancelacionYGuardadoWeb` | **27/27**: cancelación (200/404/409/405), liberación de reservas, salida de la planificación, y respuesta 500 cuando el guardado en disco falla |
 | `PruebaCuatroProcesosWeb` | **19/19** |
 | `PruebaSalidasAutomaticas` | **10/10** |
 | `PruebaReanudarEnEntrega` | **13/13** |
@@ -306,7 +339,7 @@ java -cp "out;lib/*" convitec.persistencia.PruebaRecuperacionSnapshot
 | Producto estrella | El producto con más ingresos (TV, ₡450 000) |
 | Pedidos de menor rendimiento | Chicle a Limón: ₡750 / 180 min = ₡4,17 por minuto, menor que TV a Heredia (₡22 500 por minuto) |
 
-Las cuatro primeras pruebas suman **58 verificaciones correctas y 0 fallidas**, sin contar las restantes suites ni las pruebas manuales.
+Las cinco primeras pruebas suman **90 verificaciones correctas y 0 fallidas**, sin contar las restantes suites ni las pruebas manuales.
 
 **Integración continua:** el workflow `.github/workflows/etapa2-integracion.yml` compila producción y pruebas con Java 21, levanta RabbitMQ en GitHub Actions y ejecuta las clases de prueba con método `main`. Última ejecución verificada para `development` antes de actualizar este README: [GitHub Actions — integración correcta](https://github.com/rodriguez0303/Proyecto2_Algoritmos1/actions/runs/46962477619).
 

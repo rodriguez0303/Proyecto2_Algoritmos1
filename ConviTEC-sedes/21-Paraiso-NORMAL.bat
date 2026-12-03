@@ -2,5 +2,6 @@
 chcp 65001 >nul
 title Paraíso - NORMAL (puerto 8090)
 cd /d "%~dp0.."
-java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "PAR" "Paraíso" "localhost" 5672 "guest" "guest" 8090 "datos" "src/main/resources/rutas.json" "Paraíso"
+call "%~dp0config.bat"
+java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "PAR" "Paraíso" "%RABBIT_HOST%" %RABBIT_PUERTO% "%RABBIT_USUARIO%" "%RABBIT_CLAVE%" 8090 "%CARPETA_DATOS%" "%RUTA_GRAFO%" "Paraíso"
 pause

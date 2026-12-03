@@ -8,6 +8,19 @@ ANTES DE EMPEZAR
 2. Doble clic en 0-COMPILAR.bat  (cada vez que cambie el codigo o haga git pull)
 3. Doble clic en el .bat de cada sede que quiera abrir.
 
+CONFIGURACION (local o distribuida)
+------------------------------------------------------------------
+Todos los .bat leen config.bat. Por defecto usan RabbitMQ en localhost,
+usuario guest/guest y la carpeta datos (todas las sedes en una maquina).
+
+Para la configuracion distribuida (varias maquinas por Tailscale):
+  1. Copie config-local.EJEMPLO.bat como config-local.bat.
+  2. Ponga la IP de Tailscale del RabbitMQ, el usuario dedicado, su
+     contrasena y CARPETA_DATOS=datos-distribuido.
+  3. Haga lo mismo en cada maquina, con los MISMOS valores de RabbitMQ.
+config-local.bat no se sube a git. Al abrir una sede, la ventana muestra
+el RabbitMQ, el usuario y la carpeta de datos en uso: reviselos.
+
 LAS 4 SEDES DEL PROYECTO
 ------------------------------------------------------------------
 Sede        Codigo  Puerto  Demo                    Normal
@@ -44,8 +57,8 @@ REGLAS
 - Para cerrar una sede: Enter en su ventana.
 - Una sede solo puede estar abierta una vez (en demo O en normal).
 - Para cambiar de modo: cerrar con Enter y abrir el otro .bat. Los datos se conservan.
-- Los datos de cada sede quedan en la carpeta datos\CODIGO del proyecto.
+- Los datos de cada sede quedan en CARPETA_DATOS\CODIGO (datos\CODIGO por defecto).
 - Liberia y Canas estan aisladas del resto del grafo: solo entregan entre ellas.
-- Las sedes extra crean su carpeta en datos\ y su cola en RabbitMQ, y aparecen en el
-  catalogo global de las demas. Para quitarlas: borrar datos\CODIGO y su cola en
-  http://localhost:15672 (pestana Queues).
+- Las sedes extra crean su carpeta en CARPETA_DATOS y su cola en RabbitMQ, y aparecen en el
+  catalogo global de las demas. Para quitarlas: borrar CARPETA_DATOS\CODIGO y su cola
+  en http://HOST_RABBIT:15672 (pestana Queues).

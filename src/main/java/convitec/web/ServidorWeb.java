@@ -33,6 +33,11 @@ public final class ServidorWeb {
     // ejemplo, guardar los datos de la sede en disco de inmediato).
     private volatile Runnable alModificarDatos;
 
+    // Respuesta cuando la operación se aplicó en memoria pero no pudo escribirse en disco.
+    public static final String MENSAJE_SIN_GUARDAR =
+            "La operación se aplicó en memoria pero NO pudo guardarse en disco. "
+            + "No la repita: revise la carpeta de datos y la consola de la sede.";
+
     public ServidorWeb(int puerto, String context, ServicioWeb servicioWeb) {
         if (puerto < 0 || puerto > 65535) {
             throw new IllegalArgumentException("Puerto HTTP fuera de rango");
@@ -168,9 +173,17 @@ public final class ServidorWeb {
                 Runnable accion = alModificarDatos;
                 // Se guarda ANTES de responder: cuando el navegador recibe
                 // la confirmación, el cambio ya está escrito en disco.
+                // Si el guardado falla no se confirma la operación: se
+                // responde 500 para que el usuario sepa que no quedó en disco.
                 if (accion != null && "POST".equals(intercambio.getRequestMethod())
                         && respuesta.getCodigo() >= 200 && respuesta.getCodigo() < 300) {
-                    accion.run();
+                    try {
+                        accion.run();
+                    } catch (RuntimeException errorGuardado) {
+                        System.err.println("[ConviTEC HTTP] No se pudo guardar tras "
+                                + ruta + ": " + errorGuardado);
+                        respuesta = RespuestaWeb.error(500, MENSAJE_SIN_GUARDAR);
+                    }
                 }
                 responderJson(intercambio, respuesta);
             } else {

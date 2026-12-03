@@ -2,5 +2,6 @@
 chcp 65001 >nul
 title Liberia - NORMAL (puerto 8081)
 cd /d "%~dp0.."
-java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "LIB" "Liberia" "localhost" 5672 "guest" "guest" 8081 "datos" "src/main/resources/rutas.json" "Liberia"
+call "%~dp0config.bat"
+java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "LIB" "Liberia" "%RABBIT_HOST%" %RABBIT_PUERTO% "%RABBIT_USUARIO%" "%RABBIT_CLAVE%" 8081 "%CARPETA_DATOS%" "%RUTA_GRAFO%" "Liberia"
 pause

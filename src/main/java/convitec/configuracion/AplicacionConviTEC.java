@@ -269,16 +269,6 @@ public class AplicacionConviTEC {
         }
     }
 
-    /** Guarda sin propagar el error, para hilos de fondo y del servidor web. */
-    private void guardarDatosSeguro(String motivo) {
-        try {
-            guardarDatos();
-        } catch (RuntimeException error) {
-            System.err.println("[ConviTEC] No se pudieron guardar los datos ("
-                    + motivo + "): " + error.getMessage());
-        }
-    }
-
     /** Detiene la sede solo si todavía está activa (cierre idempotente). */
     public synchronized void detenerSiActivo() {
         if (enFuncionamiento) {
@@ -301,7 +291,9 @@ public class AplicacionConviTEC {
         ServidorWeb nuevo = new ServidorWeb(config.getPuertoWeb(), "/", servicioWeb);
         // Cada producto, unidad, pedido o entrega registrado desde la web se
         // escribe en disco de inmediato.
-        nuevo.setAlModificarDatos(() -> guardarDatosSeguro("operación web"));
+        // Si el guardado falla, el error llega al servidor web, que responde
+        // 500 en lugar de confirmar la operación.
+        nuevo.setAlModificarDatos(this::guardarDatos);
         try {
             nuevo.iniciar();
             servidorHttp = nuevo;

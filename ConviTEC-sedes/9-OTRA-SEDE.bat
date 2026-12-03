@@ -3,6 +3,7 @@ chcp 65001 >nul
 setlocal EnableDelayedExpansion
 title ConviTEC - Iniciar otra sede
 cd /d "%~dp0.."
+call "%~dp0config.bat"
 
 echo ============================================================
 echo   INICIAR OTRA SEDE DE CONVITEC
@@ -62,5 +63,5 @@ if defined OPCION_DEMO (echo  Modo:   DEMO) else (echo  Modo:   NORMAL)
 echo ============================================================
 echo.
 
-java !OPCION_DEMO! -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "!CODIGO!" "!LUGAR!" "localhost" 5672 "guest" "guest" !PUERTO! "datos" "src/main/resources/rutas.json" "!LUGAR!"
+java !OPCION_DEMO! -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "!CODIGO!" "!LUGAR!" "%RABBIT_HOST%" %RABBIT_PUERTO% "%RABBIT_USUARIO%" "%RABBIT_CLAVE%" !PUERTO! "%CARPETA_DATOS%" "%RUTA_GRAFO%" "!LUGAR!"
 pause

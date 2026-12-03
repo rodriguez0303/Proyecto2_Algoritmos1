@@ -2,5 +2,6 @@
 chcp 65001 >nul
 title Limón - NORMAL (puerto 8084)
 cd /d "%~dp0.."
-java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "LIM" "Limón" "localhost" 5672 "guest" "guest" 8084 "datos" "src/main/resources/rutas.json" "Limón"
+call "%~dp0config.bat"
+java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "LIM" "Limón" "%RABBIT_HOST%" %RABBIT_PUERTO% "%RABBIT_USUARIO%" "%RABBIT_CLAVE%" 8084 "%CARPETA_DATOS%" "%RUTA_GRAFO%" "Limón"
 pause

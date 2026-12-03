@@ -2,5 +2,6 @@
 chcp 65001 >nul
 title Cañas - NORMAL (puerto 8085)
 cd /d "%~dp0.."
-java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "CAN" "Cañas" "localhost" 5672 "guest" "guest" 8085 "datos" "src/main/resources/rutas.json" "Cañas"
+call "%~dp0config.bat"
+java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "CAN" "Cañas" "%RABBIT_HOST%" %RABBIT_PUERTO% "%RABBIT_USUARIO%" "%RABBIT_CLAVE%" 8085 "%CARPETA_DATOS%" "%RUTA_GRAFO%" "Cañas"
 pause

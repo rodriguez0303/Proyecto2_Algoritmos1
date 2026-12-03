@@ -152,6 +152,32 @@ public class PruebaFlujoDistribuidoHTTP {
                             && proveedor.getInventario().consultarCantidadTotal("R202") == 3,
                     "Cancelaciones y reintentos no generan dobles descuentos");
 
+            // Cancelación desde la web de un pedido confirmado con abastecimiento remoto.
+            HttpResponse<String> aCancelar = post(base, "api/pedidos",
+                    "id=PEDIDO_A_CANCELAR&destino=Heredia&detalles="
+                            + URLEncoder.encode("L101,1,100.00\nR202,1,250.00",
+                                    StandardCharsets.UTF_8));
+            verificar(aCancelar.statusCode() == 201
+                            && origen.getInventario().consultarCantidadReservada("L101") == 1
+                            && origen.getInventario().consultarCantidadReservada("R202") == 1,
+                    "Pedido distribuido a cancelar queda confirmado y reservado");
+            HttpResponse<String> cancelado = post(base, "api/pedidos/cancelar",
+                    "id=PEDIDO_A_CANCELAR");
+            verificar(cancelado.statusCode() == 200
+                            && gestor.buscarPedido("PEDIDO_A_CANCELAR").getEstado()
+                                == EstadoPedido.CANCELADO,
+                    "POST /api/pedidos/cancelar cancela el pedido confirmado: "
+                            + cancelado.body());
+            verificar(origen.getInventario().consultarCantidadReservada("L101") == 0
+                            && origen.getInventario().consultarCantidadReservada("R202") == 0
+                            && origen.getInventario().consultarCantidadTotal("R202") == 1,
+                    "Se liberan las reservas; la unidad trasladada queda disponible en la sede");
+            verificar(planificador.generarRecorrido().estaVacia(),
+                    "El pedido cancelado sale de la planificación de entregas");
+            verificar(post(base, "api/pedidos/cancelar", "id=PEDIDO_REMOTO")
+                            .statusCode() == 409,
+                    "Un pedido ya entregado no se puede cancelar");
+
             HttpResponse<String> productoNuevo = post(base, "api/productos",
                     "codigo=P303&nombre=Frutas&categoria=Frescos&precio=50.00");
             verificar(productoNuevo.statusCode() == 201

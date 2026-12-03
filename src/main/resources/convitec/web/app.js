@@ -77,6 +77,14 @@ function resultadoFormulario(id, texto, esError) {
   destino.textContent = texto;
 }
 
+// Vista que se refresca después de cada formulario.
+const vistaTrasEnvio = {
+  "api/pedidos": "pedidos",
+  "api/pedidos/cancelar": "pedidos",
+  "api/productos": "inventario",
+  "api/inventario/unidades": "inventario"
+};
+
 async function enviarFormulario(evento, ruta, idResultado) {
   evento.preventDefault();
   const form = evento.currentTarget;
@@ -93,7 +101,7 @@ async function enviarFormulario(evento, ruta, idResultado) {
     });
     resultadoFormulario(idResultado,
       respuesta.datos?.resultado || respuesta.mensaje, false);
-    await mostrarVista(ruta === "api/pedidos" ? "pedidos" : "entregas");
+    await mostrarVista(vistaTrasEnvio[ruta] || "entregas");
   } catch (error) {
     resultadoFormulario(idResultado, error.message, true);
   } finally {
@@ -113,6 +121,14 @@ $("actualizarTodo").addEventListener("click", async () => {
 
 $("formPedido").addEventListener("submit",
   (evento) => enviarFormulario(evento, "api/pedidos", "resultadoPedido"));
+$("formCancelar").addEventListener("submit", (evento) => {
+  const id = evento.currentTarget.elements.id.value.trim();
+  if (!window.confirm("¿Cancelar el pedido " + id + " y liberar sus reservas?")) {
+    evento.preventDefault();
+    return;
+  }
+  enviarFormulario(evento, "api/pedidos/cancelar", "resultadoCancelar");
+});
 $("formEntrega").addEventListener("submit",
   (evento) => enviarFormulario(evento, "api/entregas", "resultadoEntrega"));
 $("formProducto").addEventListener("submit",
