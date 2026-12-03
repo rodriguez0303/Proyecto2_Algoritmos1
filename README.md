@@ -12,10 +12,10 @@ El proyecto corresponde al curso **CE1103 — Algoritmos y Estructuras de Datos 
 - **Inventario local y catálogo global:** registrar productos, agregar unidades, consultar cantidades por sede y sincronizar cambios mediante RabbitMQ.
 - **Pedidos distribuidos:** registrar uno o varios productos desde la interfaz web, incluso cuando el inventario pertenece a otra sede. El sistema coordina el abastecimiento, valida existencias y actualiza las sedes involucradas.
 - **Validación y cancelación:** rechazar destinos inalcanzables, falta de inventario y pedidos duplicados, sin dejar descuentos indebidos. El dependiente también puede **cancelar desde la web** un pedido pendiente o confirmado (todavía no en entrega); se liberan sus reservas y sale de la planificación de rutas.
-- **Rutas:** cargar el grafo desde `src/main/resources/rutas.json` y calcular recorridos usando Dijkstra desde la ubicación actual.
+- **Rutas:** cargar el grafo desde `src/main/resources/rutas.json` y calcular recorridos con Dijkstra a partir del vértice de origen de la sede y los destinos pendientes. Las ubicaciones del grafo no son necesariamente sedes operativas.
 - **Despacho programado:** salidas diarias a las **11:00** y **15:00**, hora de Costa Rica. El proceso principal comprueba automáticamente el horario cada 10 segundos mientras está funcionando el servidor web.
 - **Ventas y estadísticas:** registrar pedidos entregados y ventas, consultar historiales, identificar el producto estrella y calcular rendimiento como **monto vendido / tiempo de traslado**.
-- **Persistencia:** cada sede guarda sus datos después de cada operación del panel web, cada 30 segundos y al cerrar (incluso si se cierra la ventana). Una operación web solo se confirma al navegador si quedó escrita en disco; si el guardado falla, la respuesta es un error **500** que lo indica. Al reiniciar recupera catálogo, inventario, pedidos, reservas y ventas. Hay mecanismos de recuperación de snapshots y de entregas interrumpidas.
+- **Persistencia:** cada sede intenta guardar los cambios tras las operaciones exitosas del panel web, periódicamente cada 30 segundos y durante un cierre normal (Enter o señal de terminación gestionada por Java). Si falla el guardado de una operación web, el servidor responde **500** y advierte que el cambio **puede haberse aplicado en memoria**, por lo que no se debe repetir sin comprobar su estado. Al reiniciar recupera catálogo, inventario, pedidos, reservas y ventas mediante archivos locales, snapshots recuperables y mecanismos de recuperación de entregas interrumpidas. Un corte de energía o cierre forzado no garantiza la ejecución del guardado final.
 - **Interfaz HTTP:** panel por sede y API para las operaciones principales.
 - **Modo demo e inicio rápido:** opción para ejecutar entregas sin esperar el horario y archivos `.bat` en `ConviTEC-sedes/` para abrir cada sede con doble clic, en una sola computadora o en la configuración distribuida (sección 4).
 
@@ -49,6 +49,8 @@ Test-NetConnection localhost -Port 5672
 
 No es necesario volver a ejecutar `docker run` si ya existe el contenedor. En ese caso, utilizar `docker start`. Si el contenedor se creó con otro nombre (por ejemplo `rabbitmq`), usar ese nombre: `docker start rabbitmq`. `docker ps -a` muestra los contenedores existentes.
 
+**Versión de RabbitMQ:** el ejemplo anterior instala `rabbitmq:4-management`. Las pruebas automáticas de GitHub Actions utilizan `rabbitmq:3-management`; ambas configuraciones se muestran con fines de despliegue y pruebas, pero la CI valida específicamente la versión 3. Para reproducir exactamente ese entorno de pruebas en una instalación nueva, sustituir `rabbitmq:4-management` por `rabbitmq:3-management` en el comando `docker run`. No cambiar de versión un contenedor existente sin planificar la migración de sus datos.
+
 El panel de administración está en **http://localhost:15672/**. Para una prueba realizada **únicamente en la misma computadora**, las credenciales locales predeterminadas son `guest` / `guest`.
 
 **Para dos computadoras:** crear desde la administración de RabbitMQ un usuario específico de ConviTEC, con permisos de configuración, escritura y lectura para el virtual host `/`. Usar ese usuario en todas las sedes. RabbitMQ restringe normalmente `guest` a conexiones desde localhost, por lo que **no sirve para conectarse desde la segunda computadora**.
@@ -76,7 +78,7 @@ java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "ALA" "Alajuela" 
 
 Abrir **http://localhost:8082/**. Mantener la terminal abierta: el proceso Java es el backend y el servidor del panel web.
 
-Para finalizar correctamente, **presionar Enter en la terminal de la sede**. Esto detiene el servidor HTTP, cierra RabbitMQ y guarda los datos locales. Evitar `Ctrl+C` para las pruebas de persistencia por cierre normal.
+Para finalizar correctamente, **presionar Enter en la terminal de la sede**. Esto detiene el servidor HTTP, cierra la conexión con RabbitMQ y guarda los datos locales. `Ctrl+C` también dispone de un gancho de cierre que intenta guardar, pero para una prueba reproducible de cierre normal se recomienda Enter. Un apagado forzado, cierre abrupto del proceso o fallo eléctrico puede impedir el guardado final; por eso también hay guardados inmediatos y periódicos.
 
 **Estructura de archivos:** la ruta base `datos` contiene subcarpetas por código de sede, por ejemplo `datos/ALA` y `datos/SJO`. No compartir carpetas de persistencia entre computadoras.
 
@@ -90,6 +92,8 @@ Abrir una terminal por sede después de compilar. Todos los procesos usan el mis
 | Alajuela | `ALA` | `8082` | `Alajuela` |
 | San José | `SJO` | `8083` | `San José` |
 | Limón | `LIM` | `8084` | `Limón` |
+
+**Alcance del grafo:** `rutas.json` tiene 13 ubicaciones y 15 conexiones. **Liberia y Cañas forman un componente desconectado** de las otras 11 ubicaciones; por tanto, un pedido creado en Liberia no puede entregarse a Alajuela, San José, Limón ni a los otros destinos de ese componente. Esta limitación se debe al grafo suministrado, no al algoritmo de Dijkstra.
 
 ~~~powershell
 # Terminal: Liberia
@@ -114,9 +118,11 @@ java "-Dconvitec.modoDemo=true" -cp "out;lib/*" convitec.configuracion.Aplicacio
 
 Sin la opción, la sede funciona en **modo normal**: "Solicitar ejecución" fuera de horario no entrega, y a las 11:00 o 15:00 la salida ocurre sola (el programador revisa cada 10 segundos). Cada horario se ejecuta **una sola vez por día** en cada proceso: para repetir una prueba retrocediendo el reloj de la PC, reiniciar la sede o usar el otro horario.
 
+**Nota sobre la interfaz:** el texto de ayuda del formulario de entregas menciona el horario de salida normal; si la sede arrancó con `-Dconvitec.modoDemo=true`, prevalece el comportamiento de ejecución inmediata descrito aquí.
+
 ### Inicio rápido en Windows: carpeta `ConviTEC-sedes`
 
-La carpeta [`ConviTEC-sedes/`](ConviTEC-sedes/) tiene archivos `.bat` para compilar y abrir sedes con **doble clic**, sin escribir comandos. Funcionan desde cualquier ubicación del proyecto.
+La carpeta [`ConviTEC-sedes/`](ConviTEC-sedes/) tiene archivos `.bat` para compilar y abrir sedes con **doble clic**, sin escribir comandos. Se pueden abrir desde fuera de la raíz porque los scripts cambian al directorio del proyecto. **Limitación conocida:** `0-COMPILAR.bat` puede fallar cuando la ruta completa del repositorio contiene espacios; en ese caso, mover el proyecto a una ruta sin espacios o compilar con los comandos PowerShell de esta sección.
 
 **Orden de inicio:**
 
@@ -282,11 +288,13 @@ Las solicitudes POST utilizan `application/x-www-form-urlencoded`. Para pedidos,
 
 | Código | Significado |
 | --- | --- |
-| `200` / `201` | Operación aplicada **y guardada en disco** |
+| `200` / `201` | Operación procesada correctamente y guardada en disco cuando está activo el autoguardado de la aplicación |
+| `202` | Pedido aceptado pero aún **pendiente**, cuando el controlador no pudo confirmarlo; no representa una entrega ni una venta |
 | `400` | Formulario inválido o campo faltante |
 | `404` | Pedido inexistente (`/api/pedidos/cancelar`) |
 | `405` | Método no permitido |
 | `409` | Operación rechazada por una regla del negocio (pedido duplicado, sin existencias, destino inalcanzable, pedido que ya no se puede cancelar…) |
+| `413` | Formulario demasiado grande (límite de 16 KiB para el cuerpo del POST) |
 | `500` | Error interno, o la operación se aplicó en memoria pero **no pudo guardarse en disco**. En ese caso no repetirla: revisar la consola de la sede y la carpeta de datos |
 
 ## 9. Compilar y ejecutar pruebas
@@ -313,7 +321,7 @@ java -cp "out;lib/*" convitec.persistencia.PruebaPersistenciaRendimiento
 java -cp "out;lib/*" convitec.persistencia.PruebaRecuperacionSnapshot
 ~~~
 
-**Verificaciones realizadas el 2 de diciembre de 2026:**
+**Verificaciones automatizadas:** los resultados detallados a continuación constan en las ejecuciones CI y pruebas de integración de la versión incorporada a `main`. La ejecución más reciente verificada de `main` es del **3 de diciembre de 2026** (ver enlace de GitHub Actions más abajo):
 
 | Prueba | Resultado comprobado |
 | --- | --- |
@@ -341,7 +349,7 @@ java -cp "out;lib/*" convitec.persistencia.PruebaRecuperacionSnapshot
 
 Las cinco primeras pruebas suman **90 verificaciones correctas y 0 fallidas**, sin contar las restantes suites ni las pruebas manuales.
 
-**Integración continua:** el workflow `.github/workflows/etapa2-integracion.yml` compila producción y pruebas con Java 21, levanta RabbitMQ en GitHub Actions y ejecuta las clases de prueba con método `main`. Última ejecución verificada para `development` antes de actualizar este README: [GitHub Actions — integración correcta](https://github.com/rodriguez0303/Proyecto2_Algoritmos1/actions/runs/46962477619).
+**Integración continua:** el workflow `.github/workflows/etapa2-integracion.yml` compila producción y pruebas con Java 21, utiliza RabbitMQ 3 en GitHub Actions y ejecuta las clases de prueba con método `main`. La ejecución verificada del commit `f49119e` de `main` terminó **correctamente**: [GitHub Actions — main (3 de diciembre de 2026)](https://github.com/rodriguez0303/Proyecto2_Algoritmos1/actions/runs/47036215445). Se ejecutaron **69 clases de prueba, 0 fallidas**; sus verificaciones individuales pueden ser varias por clase.
 
 Los avisos `SLF4J: Defaulting to no-operation (NOP) logger implementation` pueden aparecer en algunas pruebas: indican falta de un backend de logging, no necesariamente un fallo de integración.
 
@@ -362,8 +370,12 @@ Los avisos `SLF4J: Defaulting to no-operation (NOP) logger implementation` puede
 | `src/main/resources/convitec/web/` | Interfaz HTML/CSS/JS |
 | `src/main/resources/rutas.json` | Red de distribución |
 | `src/test/java/` | Pruebas automatizadas |
-| `docs/` | Documentos técnicos del proyecto (incluye `docs/uml/`) |
+| `docs/` | Documentación final en Word, documentos técnicos y diagramas UML (`docs/uml/`) |
 | `ConviTEC-sedes/` | Archivos `.bat` para compilar e iniciar sedes con doble clic |
+
+### Documentación final
+
+El documento final del equipo **ya está incorporado a `main`**: [`docs/Documentacion_proyecto_2_FINALFinal.docx`](docs/Documentacion_proyecto_2_FINALFinal.docx). Incluye la documentación entregada por el equipo; **su cobertura exacta de los apartados DI1–DI4 debe cotejarse contra el enunciado antes de la entrega**, ya que la presencia del archivo por sí sola no demuestra su contenido.
 
 ### Diagrama UML de clases
 
@@ -418,14 +430,15 @@ classDiagram
     PlanificadorEntregas --> Dijkstra
 ~~~
 
-Esta vista es **resumida** y muestra solo cómo se conectan los módulos al iniciar una sede. El detalle de atributos, métodos y relaciones está en el diagrama UML de clases anterior.
+Esta vista es **resumida** y muestra solo cómo se conectan los módulos al iniciar una sede. El detalle de atributos, métodos y relaciones está en el diagrama UML de clases anterior. **Antes de la entrega**, conviene actualizar el PlantUML y regenerar el SVG para reflejar los métodos añadidos recientemente, por ejemplo `ServicioWeb.cancelarPedido()`, `PlanificadorEntregas.retirarPedido()` y `AplicacionConviTEC.guardarDatos()`.
 
 ## 11. Pendientes y limitaciones conocidas
 
 - **Demostración física:** validar cuatro sedes distribuidas en **al menos dos computadoras** con RabbitMQ real y una red privada.
-- **Documento de diseño (DI1–DI4):** pendiente de agregar a `docs/`. Debe incluir requerimientos con identificador, al menos dos alternativas de solución con diagrama, comparativa, selección, diseño de la solución y validación, según el enunciado.
+- **Verificación del documento de diseño (DI1–DI4):** el archivo final ya está en `docs/`; revisar que cubra los requerimientos con identificador, al menos dos alternativas de solución con diagrama, comparativa, selección, diseño de la solución y validación, según el enunciado.
+- **UML actualizado:** revisar la correspondencia entre el diagrama PlantUML/SVG y los métodos añadidos en los últimos commits.
 - **Seguridad:** el servidor HTTP actual no tiene autenticación; usarlo exclusivamente en una red de confianza.
 - **Consistencia distribuida:** la recuperación local de archivos y las reservas por mensajes están implementadas y probadas, pero esto no equivale a una transacción ACID global entre todas las sedes.
 - **Registro de eventos:** el aviso del logger SLF4J puede limpiarse incorporando una implementación compatible, sin ser requisito para ejecutar las funcionalidades ya verificadas.
 
-Antes de llevar `development` a `main`, verificar las condiciones de la defensa y que la documentación final corresponda exactamente a la versión entregada.
+**Estado de integración:** la programación y la documentación final ya se fusionaron en `main` mediante las PR [#19](https://github.com/rodriguez0303/Proyecto2_Algoritmos1/pull/19) y [#20](https://github.com/rodriguez0303/Proyecto2_Algoritmos1/pull/20). Antes de la entrega, validar las condiciones de la defensa y comprobar que el documento y los diagramas correspondan a la versión final.
