@@ -538,6 +538,15 @@ public class InicializadorSede {
                                                     config.getVerticeOrigen()
                                             );
 
+        // MODO DEMO (opcional): java -Dconvitec.modoDemo=true ...
+            // Permite ejecutar desde la web una entrega en cualquier momento,
+                // sin esperar las 11:00 o las 15:00. Útil para pruebas y la defensa.
+        if (Boolean.getBoolean("convitec.modoDemo")) {
+            planificador.setSalidaInmediata(true);
+            System.out.println("MODO DEMO: las entregas solicitadas desde la web "
+                    + "se ejecutan de inmediato, sin esperar el horario.");
+        }
+
 
         // 5. CARGA DE LOS PEDIDOS CONFIRMADOS
             // Clase GestorPedidos, método getCantidadPedidos().

@@ -418,6 +418,12 @@ public class ServicioWeb {
                 .append(sedeLocal.getNombre())
                 .append("\n");
 
+        // Los productos que llegan de otra sede (por ejemplo, unidades compradas
+            // a Liberia) no están en el catálogo local. Se consulta el catálogo
+                // global ANTES de bloquear el inventario: InventarioGlobal toma
+                    // su candado y luego el del inventario, nunca al revés.
+        ListaEnlazada<Producto> catalogoGlobal = inventarioGlobal.obtenerCatalogoGlobal();
+
         // Sincroniza la consulta con el inventario,
             // evitando cambios en sus cantidades durante la lectura.
         synchronized (inventario) {
@@ -443,6 +449,9 @@ public class ServicioWeb {
                 // Clase ArbolAVL, metodo buscar(String codigo).
                     // Recupera la informacion comercial del producto.
                 Producto producto = catalogo.buscar(codigo);
+                if (producto == null) {
+                    producto = buscarEnLista(catalogoGlobal, codigo);
+                }
 
                 respuesta.append("\nCodigo: ")
                         .append(codigo)
@@ -928,6 +937,17 @@ public class ServicioWeb {
     // Permite presentar la informacion de un producto asociado a un pedido o una venta.
         // Agrega la informacion del producto a la cadena de texto recibida como parametro,
             // para posteriormente mostrarla al usuario en la interfaz web.
+    /** Busca un producto por código en una lista ya obtenida del catálogo. */
+    private static Producto buscarEnLista(ListaEnlazada<Producto> productos, String codigo) {
+        for (int i = 0; i < productos.tamaño(); i++) {
+            Producto producto = productos.obtener(i);
+            if (producto.getCodigo().equals(codigo)) {
+                return producto;
+            }
+        }
+        return null;
+    }
+
     private void agregarInformacionDetalle(
             StringBuilder respuesta, DetallePedido detalle) {
 
@@ -938,6 +958,10 @@ public class ServicioWeb {
         // Clase ArbolAVL, metodo buscar(String codigo).
             // Recupera el nombre del producto cuando se encuentra en el catalogo actual.
         Producto producto = catalogo.buscar(codigo);
+        if (producto == null) {
+            // Producto de otra sede: se toma del catálogo global.
+            producto = inventarioGlobal.consultarProducto(codigo);
+        }
 
         respuesta.append("  Codigo: ")
                 .append(codigo)
@@ -1320,6 +1344,16 @@ public class ServicioWeb {
 
                     break;
                 }
+            }
+
+            // Modo demo: el id lleva el minuto actual y cambia con el reloj.
+                // Si el minuto cambió mientras se escribía, se acepta el
+                    // recorrido pendiente de esta misma sede.
+            if (entregaSeleccionada == null && planificador.isSalidaInmediata()
+                    && !recorridos.estaVacia()
+                    && idEntrega.startsWith("ENT-" + sedeLocal.getCodigo() + "-")) {
+
+                entregaSeleccionada = recorridos.obtener(0);
             }
 
             // Se valida que exista una entrega con ese id.

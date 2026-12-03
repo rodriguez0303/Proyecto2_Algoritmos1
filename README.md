@@ -99,6 +99,14 @@ java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "SJO" "San José"
 java -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "LIM" "Limón" "localhost" 5672 "guest" "guest" 8084 "datos" "src/main/resources/rutas.json" "Limón"
 ~~~
 
+### Modo demo (entregas sin esperar el horario)
+
+Las entregas normalmente salen solo a las **11:00** y **15:00**. Para pruebas o la defensa, agregar `-Dconvitec.modoDemo=true` después de `java`; así, "Solicitar ejecución" en **Entregas** ejecuta de inmediato el recorrido pendiente de la sede (el ID aparece en **Rutas**):
+
+~~~powershell
+java -Dconvitec.modoDemo=true -cp "out;lib/*" convitec.configuracion.AplicacionConviTEC "SJO" "San José" "localhost" 5672 "guest" "guest" 8083 "datos" "src/main/resources/rutas.json" "San José"
+~~~
+
 ### Argumentos de la aplicación
 
 La clase `convitec.configuracion.AplicacionConviTEC` recibe, en este orden:

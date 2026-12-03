@@ -29,6 +29,9 @@ public final class ServidorWeb {
     private HttpServer servidor;
     private ExecutorService hilos;
     private String origenCors;
+    // Acción opcional que se ejecuta después de cada POST exitoso (por
+    // ejemplo, guardar los datos de la sede en disco de inmediato).
+    private volatile Runnable alModificarDatos;
 
     public ServidorWeb(int puerto, String context, ServicioWeb servicioWeb) {
         if (puerto < 0 || puerto > 65535) {
@@ -111,6 +114,11 @@ public final class ServidorWeb {
         origenCors = limpio;
     }
 
+    /** Registra la acción a ejecutar tras cada operación que modifica datos. */
+    public void setAlModificarDatos(Runnable accion) {
+        this.alModificarDatos = accion;
+    }
+
     public synchronized int getPuerto() {
         return servidor == null ? puerto : servidor.getAddress().getPort();
     }
@@ -157,6 +165,13 @@ public final class ServidorWeb {
                 servirEstatico(intercambio, ruta);
             } else if (ruta.startsWith("/api/")) {
                 RespuestaWeb respuesta = controlador.atender(intercambio, ruta);
+                Runnable accion = alModificarDatos;
+                // Se guarda ANTES de responder: cuando el navegador recibe
+                // la confirmación, el cambio ya está escrito en disco.
+                if (accion != null && "POST".equals(intercambio.getRequestMethod())
+                        && respuesta.getCodigo() >= 200 && respuesta.getCodigo() < 300) {
+                    accion.run();
+                }
                 responderJson(intercambio, respuesta);
             } else {
                 responderJson(intercambio, RespuestaWeb.error(404, "Ruta no encontrada"));

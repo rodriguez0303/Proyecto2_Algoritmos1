@@ -202,23 +202,9 @@ public class AplicacionConviTEC {
         gestorMensajeria.cerrar();
 
 
-        // 6. ALMACENAMIENTO DEL CATÁLOGO DE PRODUCTOS
-            // Clase InicializadorSede, método getCatalogo().
-            // Clase GestorArchivos, método guardarCatalogo().
-                // Se obtiene el catálogo AVL de la sede y se guarda
-                    // la información de sus productos en catalogo.txt.
-        gestorArchivos.guardarEstadoCompleto(inicializador.getCatalogo());
-
-
-        // 7. ALMACENAMIENTO DE LA INFORMACIÓN DE LA SEDE
-            // Clase GestorArchivos, método guardarTodo().
-                // Se guarda la información correspondiente al inventario, pedidos, reservas y ventas
-                    // mediante sus respectivos archivos TXT.
-        // Inventario, pedidos, reservas y ventas ya quedaron guardados arriba.
-
-        // Conserva tiempos y pedidos de las rutas entregadas para estadísticas.
-        PersistenciaEntregas.guardar(gestorArchivos.getCarpetaSede(),
-                inicializador.getEstadisticasVentas());
+        // 6-7. ALMACENAMIENTO DEL CATÁLOGO, INVENTARIO, PEDIDOS, RESERVAS,
+            // VENTAS Y ENTREGAS (mismo método que usa el guardado inmediato).
+        guardarDatosInterno();
 
 
         // 8. ACTUALIZACIÓN DEL ESTADO DE LA APLICACIÓN
@@ -250,6 +236,56 @@ public class AplicacionConviTEC {
     }
 
 
+    //**********************************************************************
+    // GUARDADO INMEDIATO (AUTOGUARDADO)
+    //**********************************************************************
+
+    /**
+     * Guarda en disco el estado actual de la sede (catálogo, inventario,
+     * pedidos, reservas, ventas y entregas) sin detenerla.
+     *
+     * Se llama después de cada operación web exitosa (productos, unidades,
+     * pedidos y entregas), así lo registrado no depende del guardado
+     * periódico de 30 s ni de cerrar la sede con Enter.
+     */
+    public synchronized void guardarDatos() {
+        if (!enFuncionamiento || inicializador == null) {
+            return;
+        }
+        guardarDatosInterno();
+    }
+
+    /** Escribe todos los archivos de la sede como una sola foto coherente. */
+    private void guardarDatosInterno() {
+        GestorArchivos gestorArchivos = inicializador.getGestorArchivos();
+        // ServicioWeb es el único que modifica el catálogo AVL y siempre es
+        // el primer candado que se toma (luego gestorPedidos -> inventario),
+        // así que tomarlo aquí impide guardar a mitad de una operación.
+        Object candado = servicioWeb != null ? servicioWeb : this;
+        synchronized (candado) {
+            gestorArchivos.guardarEstadoCompleto(inicializador.getCatalogo());
+            PersistenciaEntregas.guardar(gestorArchivos.getCarpetaSede(),
+                    inicializador.getEstadisticasVentas());
+        }
+    }
+
+    /** Guarda sin propagar el error, para hilos de fondo y del servidor web. */
+    private void guardarDatosSeguro(String motivo) {
+        try {
+            guardarDatos();
+        } catch (RuntimeException error) {
+            System.err.println("[ConviTEC] No se pudieron guardar los datos ("
+                    + motivo + "): " + error.getMessage());
+        }
+    }
+
+    /** Detiene la sede solo si todavía está activa (cierre idempotente). */
+    public synchronized void detenerSiActivo() {
+        if (enFuncionamiento) {
+            detener();
+        }
+    }
+
     /**
      * Arranca el servidor HTTP cuando la sede ya inicializó todos sus
      * gestores. Separarlo de iniciar() conserva compatibilidad con los
@@ -263,6 +299,9 @@ public class AplicacionConviTEC {
             throw new IllegalStateException("El servidor HTTP ya está iniciado");
         }
         ServidorWeb nuevo = new ServidorWeb(config.getPuertoWeb(), "/", servicioWeb);
+        // Cada producto, unidad, pedido o entrega registrado desde la web se
+        // escribe en disco de inmediato.
+        nuevo.setAlModificarDatos(() -> guardarDatosSeguro("operación web"));
         try {
             nuevo.iniciar();
             servidorHttp = nuevo;
@@ -447,12 +486,10 @@ public class AplicacionConviTEC {
 
             // Ctrl+C debe ejecutar el mismo guardado que un cierre con Enter.
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-                if (aplicacion.enFuncionamiento) {
-                    try {
-                        aplicacion.detener();
-                    } catch (RuntimeException error) {
-                        System.err.println("[ConviTEC] Error al guardar en apagado: " + error);
-                    }
+                try {
+                    aplicacion.detenerSiActivo();
+                } catch (RuntimeException error) {
+                    System.err.println("[ConviTEC] Error al guardar en apagado: " + error);
                 }
             }, "convitec-cierre-" + config.getCodigoSede()));
 
@@ -461,6 +498,10 @@ public class AplicacionConviTEC {
                 // Clase AplicacionConviTEC, método iniciar().
                     // Se inicia ConviTEC utilizando los parámetros de configuración
             aplicacion.iniciar();
+
+            System.out.println("Datos de la sede en: "
+                    + java.nio.file.Path.of(config.getRutaDatos(),
+                            config.getCodigoSede()).toAbsolutePath());
 
             // El servicio de Luis ya quedó preparado por InicializadorSede.
             // Se expone mediante el servidor HTTP de José Miguel para que
@@ -479,7 +520,7 @@ public class AplicacionConviTEC {
             } finally {
                 // También cierra HTTP y RabbitMQ y guarda los cinco archivos.
                 // Garantiza el apagado aun si abrir el puerto web falla.
-                aplicacion.detener();
+                aplicacion.detenerSiActivo();
             }
 
         } catch (NumberFormatException e) {

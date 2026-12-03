@@ -26,6 +26,26 @@ public class PlanificadorEntregas {
     private final Clock reloj;
     private LocalDateTime ultimaSalida;
     private ListaEnlazada<String> incidencias = new ListaEnlazada<>();
+    // Modo demo: permite ejecutar una entrega solicitada desde la web en
+    // cualquier momento, sin esperar las 11:00 o las 15:00. Las salidas
+    // automáticas siguen ocurriendo solo en los horarios reales.
+    private boolean salidaInmediata;
+
+    /** Activa o desactiva el modo demo de salida inmediata. */
+    public synchronized void setSalidaInmediata(boolean activa) {
+        this.salidaInmediata = activa;
+    }
+
+    public synchronized boolean isSalidaInmediata() {
+        return salidaInmediata;
+    }
+
+    /** Minuto que usará la salida inmediata (nunca repite una salida anterior). */
+    private LocalDateTime minutoSalidaInmediata() {
+        LocalDateTime ahora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
+        return ultimaSalida != null && !ahora.isAfter(ultimaSalida)
+                ? ultimaSalida.plusMinutes(1) : ahora;
+    }
 
     public PlanificadorEntregas(GrafoDistribucion grafo, GestorPedidos gestor, String verticeOrigen) {
         this(grafo, gestor, verticeOrigen, Clock.system(ZoneId.of("America/Costa_Rica")));
@@ -107,6 +127,9 @@ public class PlanificadorEntregas {
 
     /** Proyecta cero o un recorrido completo para la próxima salida disponible. */
     public synchronized ListaEnlazada<Entrega> generarRecorrido() {
+        if (salidaInmediata) {
+            return planificar(minutoSalidaInmediata());
+        }
         LocalDateTime ahora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
         LocalDateTime desde = ultimaSalida != null && !ahora.isAfter(ultimaSalida)
                 ? ultimaSalida.plusMinutes(1) : ahora;
@@ -140,7 +163,11 @@ public class PlanificadorEntregas {
     public synchronized void ejecutarEntregas() {
         LocalDateTime salida = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
         LocalTime hora = salida.toLocalTime();
-        if ((!hora.equals(SALIDA_MANANA) && !hora.equals(SALIDA_TARDE))
+        boolean esHorario = hora.equals(SALIDA_MANANA) || hora.equals(SALIDA_TARDE);
+        if (salidaInmediata) {
+            // Mismo minuto que generarRecorrido(), así el id coincide.
+            salida = minutoSalidaInmediata();
+        } else if (!esHorario
                 || (ultimaSalida != null && !salida.isAfter(ultimaSalida))) {
             return;
         }
