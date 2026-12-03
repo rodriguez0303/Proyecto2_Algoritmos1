@@ -1300,4 +1300,4 @@ ServicioWeb "0..*" --> "1" PlanificadorEntregas : planificador
 ServicioWeb "0..*" --> "0..1" CoordinadorReservas : coordinadorReservas
 ControladorWeb "0..*" --> "1" ServicioWeb : servicioWeb
 @enduml
-@enduml
+
