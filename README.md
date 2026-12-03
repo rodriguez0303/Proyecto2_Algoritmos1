@@ -118,9 +118,14 @@ Sin la opción, la sede funciona en **modo normal**: "Solicitar ejecución" fuer
 
 La carpeta [`ConviTEC-sedes/`](ConviTEC-sedes/) tiene archivos `.bat` para compilar y abrir sedes con **doble clic**, sin escribir comandos. Funcionan desde cualquier ubicación del proyecto.
 
-1. Abrir Docker Desktop e iniciar RabbitMQ (`docker start convitec-rabbit`, o el nombre del contenedor, ver sección 3).
+**Orden de inicio:**
+
+1. Abrir Docker Desktop e iniciar RabbitMQ (`docker start convitec-rabbit`, o el nombre del contenedor, ver sección 3). Sin RabbitMQ las sedes no se comunican.
 2. Doble clic en **`0-COMPILAR.bat`** (después de cada `git pull` o cambio de código).
-3. Doble clic en el `.bat` de cada sede. Cada uno abre su propia ventana.
+3. Doble clic en el `.bat` de cada sede. **Cada sede abre su propia ventana de terminal**, que es su proceso independiente: no cerrarla mientras se usa.
+4. Abrir el panel web de cada sede en el navegador: `http://localhost:PUERTO/`.
+
+**Sedes de la demostración:** el enunciado pide **cuatro sedes**. Para la defensa se usan **Liberia, San José, Limón y Alajuela** (tabla siguiente). Las demás ubicaciones del grafo también tienen su `.bat` por si se quiere mostrar una sede adicional, pero son **opcionales** y no forman parte de las cuatro requeridas.
 
 | Sede | Código | Puerto | Modo demo | Modo normal |
 | --- | --- | --- | --- | --- |
@@ -129,7 +134,19 @@ La carpeta [`ConviTEC-sedes/`](ConviTEC-sedes/) tiene archivos `.bat` para compi
 | Limón | `LIM` | 8084 | `3-Limon-DEMO.bat` | `6-Limon-NORMAL.bat` |
 | Alajuela | `ALA` | 8082 | `7-Alajuela-DEMO.bat` | `8-Alajuela-NORMAL.bat` |
 
-También hay archivos para las otras 9 ubicaciones del grafo (Cañas, Puntarenas, Orotina, Heredia, Cartago, Paraíso, Turrialba, Guápiles y Siquirres, puertos 8085 a 8093) y `9-OTRA-SEDE.bat`, que pregunta ubicación, código, puerto y modo. La lista completa está en `ConviTEC-sedes/00-LEEME.txt`.
+**Diferencia entre los modos:**
+
+| | Modo demo (`*-DEMO.bat`) | Modo normal (`*-NORMAL.bat`) |
+| --- | --- | --- |
+| Uso | Explicar el flujo completo en la defensa sin esperar el horario | Mostrar el comportamiento real del enunciado |
+| Salidas de entrega | Al presionar "Solicitar ejecución" en **Entregas**, a cualquier hora | Solo a las **11:00** y **15:00**, automáticamente |
+| "Solicitar ejecución" fuera de horario | Entrega de inmediato | No entrega ("No se registraron pedidos entregados") |
+| Mensaje al iniciar | `MODO DEMO: ...` | Ninguno |
+| Datos | Los mismos (`datos/CODIGO`) | Los mismos (`datos/CODIGO`) |
+
+Sugerencia para la defensa: iniciar en **demo** para recorrer pedido → ruta → entrega → venta → estadísticas, y luego reiniciar una sede en **normal** para mostrar que fuera de horario no entrega.
+
+También hay archivos (opcionales) para las otras 9 ubicaciones del grafo (Cañas, Puntarenas, Orotina, Heredia, Cartago, Paraíso, Turrialba, Guápiles y Siquirres, puertos 8085 a 8093) y `9-OTRA-SEDE.bat`, que pregunta ubicación, código, puerto y modo. La lista completa está en `ConviTEC-sedes/00-LEEME.txt`.
 
 - **No presionar Enter** en la ventana de una sede mientras se usa: Enter la guarda y la cierra.
 - Una sede se abre **una sola vez**, en demo o en normal. Para cambiar de modo: cerrar con Enter y abrir el otro `.bat`; los datos se conservan.
