@@ -321,7 +321,7 @@ java -cp "out;lib/*" convitec.persistencia.PruebaPersistenciaRendimiento
 java -cp "out;lib/*" convitec.persistencia.PruebaRecuperacionSnapshot
 ~~~
 
-**Verificaciones automatizadas:** los resultados detallados a continuación constan en las ejecuciones CI y pruebas de integración de la versión incorporada a `main`. La ejecución más reciente verificada de `main` es del **3 de diciembre de 2026** (ver enlace de GitHub Actions más abajo):
+**Verificaciones automatizadas:** los resultados detallados a continuación constan en las ejecuciones CI y pruebas de integración de la versión incorporada a `main`. La ejecución más reciente verificada de `main` es del **2 de diciembre de 2026** (hora de Costa Rica) (ver enlace de GitHub Actions más abajo):
 
 | Prueba | Resultado comprobado |
 | --- | --- |
@@ -370,12 +370,12 @@ Los avisos `SLF4J: Defaulting to no-operation (NOP) logger implementation` puede
 | `src/main/resources/convitec/web/` | Interfaz HTML/CSS/JS |
 | `src/main/resources/rutas.json` | Red de distribución |
 | `src/test/java/` | Pruebas automatizadas |
-| `docs/` | Documentación final en Word, documentos técnicos y diagramas UML (`docs/uml/`) |
+| `docs/` | Documento de diseño final en PDF (`RF-ConviTec.pdf`), documentos técnicos y diagramas UML (`docs/uml/`) |
 | `ConviTEC-sedes/` | Archivos `.bat` para compilar e iniciar sedes con doble clic |
 
 ### Documentación final
 
-El documento final del equipo **ya está incorporado a `main`**: [`docs/Documentacion_proyecto_2_FINALFinal.docx`](docs/Documentacion_proyecto_2_FINALFinal.docx). Incluye la documentación entregada por el equipo; **su cobertura exacta de los apartados DI1–DI4 debe cotejarse contra el enunciado antes de la entrega**, ya que la presencia del archivo por sí sola no demuestra su contenido.
+El documento de diseño final (DI1–DI4) está en [`docs/RF-ConviTec.pdf`](docs/RF-ConviTec.pdf). Incluye la problemática y las necesidades del cliente, los requerimientos funcionales y no funcionales con identificador (RF-01 a RF-22 y RNF-01 a RNF-19) y las restricciones del proyecto. También incluye dos alternativas para el catálogo (árbol B y árbol AVL) con diagrama, comparación y selección, el diseño de la solución y su validación contra las pruebas automatizadas. Los anexos contienen la evidencia detallada y las capturas del panel web. El contenido se cotejó contra el código y los resultados de las pruebas el 2 de diciembre de 2026.
 
 ### Diagrama UML de clases
 
@@ -430,13 +430,11 @@ classDiagram
     PlanificadorEntregas --> Dijkstra
 ~~~
 
-Esta vista es **resumida** y muestra solo cómo se conectan los módulos al iniciar una sede. El detalle de atributos, métodos y relaciones está en el diagrama UML de clases anterior. **Antes de la entrega**, conviene actualizar el PlantUML y regenerar el SVG para reflejar los métodos añadidos recientemente, por ejemplo `ServicioWeb.cancelarPedido()`, `PlanificadorEntregas.retirarPedido()` y `AplicacionConviTEC.guardarDatos()`.
+Esta vista es **resumida** y muestra solo cómo se conectan los módulos al iniciar una sede. El detalle de atributos, métodos y relaciones está en el diagrama UML de clases anterior. El diagrama no detalla los métodos añadidos en la etapa final (`ServicioWeb.cancelarPedido()`, `PlanificadorEntregas.retirarPedido()` y `AplicacionConviTEC.guardarDatos()`); su funcionamiento se describe en el documento de diseño.
 
 ## 11. Pendientes y limitaciones conocidas
 
 - **Demostración física:** validar cuatro sedes distribuidas en **al menos dos computadoras** con RabbitMQ real y una red privada.
-- **Verificación del documento de diseño (DI1–DI4):** el archivo final ya está en `docs/`; revisar que cubra los requerimientos con identificador, al menos dos alternativas de solución con diagrama, comparativa, selección, diseño de la solución y validación, según el enunciado.
-- **UML actualizado:** revisar la correspondencia entre el diagrama PlantUML/SVG y los métodos añadidos en los últimos commits.
 - **Seguridad:** el servidor HTTP actual no tiene autenticación; usarlo exclusivamente en una red de confianza.
 - **Consistencia distribuida:** la recuperación local de archivos y las reservas por mensajes están implementadas y probadas, pero esto no equivale a una transacción ACID global entre todas las sedes.
 - **Registro de eventos:** el aviso del logger SLF4J puede limpiarse incorporando una implementación compatible, sin ser requisito para ejecutar las funcionalidades ya verificadas.
