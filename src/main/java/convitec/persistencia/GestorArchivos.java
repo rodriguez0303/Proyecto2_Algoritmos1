@@ -13,7 +13,12 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.text.Normalizer;
+import convitec.estructuras.ArbolAVL;
+import convitec.modelo.Producto;
+import java.math.BigDecimal;
 
 // Fachada de persistencia de UNA sede. Es la única clase que el resto del
 // sistema (Main, ServicioWeb) necesita conocer para guardar o reconstruir.
@@ -44,6 +49,11 @@ import java.text.Normalizer;
 // Copiar los productos al inventario existente mantiene todas las referencias.
 public class GestorArchivos {
 
+    // Manifiesto de transacción durable: recupera los cuatro archivos si una
+    // interrupción ocurre entre sus reemplazos individuales.
+    private static final String SNAPSHOT_PENDIENTE = ".convitec-snapshot-pendiente";
+    private static final String SNAPSHOT_TIPO = "SNAPSHOT_SEDE";
+
     ////////////////////
 
     // Nombres de los archivos dentro de la carpeta de la sede.
@@ -51,6 +61,10 @@ public class GestorArchivos {
     public static final String ARCHIVO_PEDIDOS = "pedidos.txt";
     public static final String ARCHIVO_RESERVAS = "reservas.txt";
     public static final String ARCHIVO_VENTAS = "ventas.txt";
+
+    // Define el nombre del archivo utilizado para guardar
+        // y recuperar el catalogo de productos de cada sede.
+    public static final String ARCHIVO_CATALOGO = "catalogo.txt";
 
     // Atributos del UML.
     private final Path rutaBase;
@@ -195,8 +209,165 @@ public class GestorArchivos {
     }
 
     ////////////////////
+    // CATALOGO DE PRODUCTOS
+    ////////////////////
+
+    // Guarda el catalogo de productos de la sede.
+    public synchronized void guardarCatalogo(ArbolAVL<Producto> catalogo) {
+
+        // Se verifica que el catalogo exista.
+        if (catalogo == null) {
+            throw new IllegalArgumentException("El catalogo no puede ser null");
+        }
+
+        //Se obtiene la ruta del archivo de la sede.
+        Path archivoCatalogo = carpetaSede.resolve(ARCHIVO_CATALOGO);
+
+        //Se obtienen los productos ordenados por codigo.
+        ListaEnlazada<Producto> productos = catalogo.enOrden();
+
+        //Se crea un arreglo para almacenar los registros.
+        String[] lineas = new String[productos.tamaño()];
+
+        //Se recorren los productos del catalogo.
+        for (int i = 0; i < productos.tamaño(); i++) {
+
+            Producto producto = productos.obtener(i);
+
+            //Se almacenan los atributos de cada producto.
+            lineas[i] = FormatoArchivo.unir(
+                    "P",
+                    producto.getCodigo(),
+                    producto.getNombre(),
+                    producto.getDescripcion(),
+                    producto.getCategoria(),
+                    producto.getPrecio().toString()
+            );
+        }
+
+        //Se genera el contenido completo del archivo.
+        String contenido = FormatoArchivo.armarContenido(
+                "CATALOGO", lineas, lineas.length);
+
+        //Se guarda el archivo
+        try {
+
+            FormatoArchivo.escribirSeguro(archivoCatalogo, contenido);
+
+        } catch (IOException e) {
+
+            throw new UncheckedIOException("No se pudo guardar el catalogo de la sede "
+                            + sede.getCodigo(), e);
+        }
+    }
+
+    // Carga el listado de productos almacenados en el archivo catalogo.txt
+    public void cargarCatalogo(ArbolAVL<Producto> catalogo) {
+
+        //Se verifica que el catalogo exista.
+        if (catalogo == null) {
+            throw new IllegalArgumentException("El catalogo no puede ser null");
+        }
+
+        //Se obtiene la ruta del archivo de la sede.
+        Path archivoCatalogo = carpetaSede.resolve(ARCHIVO_CATALOGO);
+
+        //Si el archivo no existe, se conserva el catalogo actual.
+        if (Files.notExists(archivoCatalogo)) {
+            return;
+        }
+
+        // Se verifica que el arbol AVL este vacio en memoria
+            // antes de cargar los productos almacenados en el archivo,
+                // para evitar duplicados o mezclar informacion existente.
+        if (!catalogo.estaVacio()) {
+            throw new IllegalStateException("El catalogo de la sede ya contiene productos");
+        }
+
+        //Se crea un arreglo para recuperar los registros.
+        String[] lineas;
+
+        //Se lee y valida la estructura del archivo.
+        try {
+
+            lineas = FormatoArchivo.leerValidado(
+                    archivoCatalogo, "CATALOGO");
+
+        } catch (IOException e) {
+
+            throw new UncheckedIOException(
+                    "No se pudo cargar el catalogo de la sede "
+                            + sede.getCodigo(), e);
+        }
+
+        //Se crea un arbol temporal para validar los productos
+            //antes de modificar el catalogo original.
+        ArbolAVL<Producto> catalogoTemporal = new ArbolAVL<>();
+
+        //Se recorren los registros recuperados.
+        for (int i = 0; i < lineas.length; i++) {
+
+            //Se separan y validan los campos del registro.
+            String[] campos = FormatoArchivo.dividir(lineas[i]);
+
+            FormatoArchivo.exigirCampos(campos, 6, lineas[i]);
+
+            // Se verifica que el primer campo del registro sea "P",
+                // identificador utilizado para los productos en el archivo catalogo.txt.
+            if (!"P".equals(campos[0])) {
+
+                throw new ArchivoCorruptoException(
+                        "Registro desconocido en el catalogo: " + lineas[i]);
+            }
+
+            Producto producto;
+
+            //Se reconstruye el producto con sus atributos.
+            try {
+
+                producto = new Producto(
+                        campos[1],// Codigo del producto.
+                        campos[2], // Nombre del producto.
+                        campos[3], // Descripcion del producto.
+                        campos[4], // Categoria del producto.
+                        new BigDecimal(campos[5]) // Precio del producto.
+                );
+
+            } catch (IllegalArgumentException e) {
+
+                throw new ArchivoCorruptoException(
+                        "Producto invalido en el catalogo: " + lineas[i], e);
+            }
+
+            //Se inserta el producto en el arbol temporal.
+            // Si el codigo esta repetido, se rechaza el archivo.
+            if (!catalogoTemporal.insertar(producto)) {
+
+                throw new ArchivoCorruptoException(
+                        "Producto repetido en el catalogo: "
+                                + producto.getCodigo());
+            }
+        }
+
+        //Se obtienen los productos previamente validados.
+        ListaEnlazada<Producto> productos =
+                catalogoTemporal.enOrden();
+
+        //Se incorporan los productos al catalogo original.
+        for (int i = 0; i < productos.tamaño(); i++) {
+
+            catalogo.insertar(productos.obtener(i));
+        }
+    }
+    ////////////////////
     // OPERACIONES COMPLETAS (las que conviene usar desde Main / ServicioWeb)
     ////////////////////
+
+    /** Serializa catalogo y estado bajo un mismo candado de archivos. */
+    public synchronized void guardarEstadoCompleto(ArbolAVL<Producto> catalogo) {
+        guardarCatalogo(catalogo);
+        guardarTodo();
+    }
 
     // Guarda TODO el estado de la sede como una sola foto coherente.
     //  1) Con los candados del gestor y del inventario (mismo orden que usa
@@ -207,7 +378,7 @@ public class GestorArchivos {
     //  3) Se reemplazan los reales. Ventas va PRIMERO: si el programa se cae
     //     justo después, al reiniciar ya existe la venta y GestorPedidos no deja
     //     registrar otra para el mismo pedido (no hay doble venta).
-    public void guardarTodo() {
+    public synchronized void guardarTodo() {
 
         String tVentas, tReservas, tPedidos, tInventario;
         Inventario inventario = sede.getInventario();
@@ -229,7 +400,65 @@ public class GestorArchivos {
         };
         String[] contenidos = {tVentas, tReservas, tPedidos, tInventario};
 
+        // Confirmar una generación de guardado ANTES de reemplazar sus cuatro
+        // archivos reales. El manifiesto se elimina únicamente después del éxito.
+        Path manifiesto = carpetaSede.resolve(SNAPSHOT_PENDIENTE);
+        String[] copias = new String[contenidos.length];
+        for (int i = 0; i < contenidos.length; i++) {
+            copias[i] = Base64.getEncoder().encodeToString(
+                    contenidos[i].getBytes(StandardCharsets.UTF_8));
+        }
+        try {
+            FormatoArchivo.escribirSeguro(manifiesto,
+                    FormatoArchivo.armarContenido(SNAPSHOT_TIPO, copias, copias.length));
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudo preparar el guardado recuperable", e);
+        }
         escribirTodoONada(destinos, contenidos);
+        try {
+            Files.deleteIfExists(manifiesto);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Guardado aplicado, pero el manifiesto no pudo retirarse", e);
+        }
+    }
+
+    /** Reaplica una generación completa después de un corte entre reemplazos. */
+    public synchronized boolean recuperarSnapshotPendiente() {
+        Path manifiesto = carpetaSede.resolve(SNAPSHOT_PENDIENTE);
+        if (!Files.isRegularFile(manifiesto)) {
+            return false;
+        }
+        String[] copias;
+        try {
+            copias = FormatoArchivo.leerValidado(manifiesto, SNAPSHOT_TIPO);
+        } catch (IOException e) {
+            throw new UncheckedIOException("No se pudo leer el manifiesto pendiente", e);
+        }
+        if (copias.length != 4) {
+            throw new ArchivoCorruptoException("El manifiesto no contiene cuatro archivos");
+        }
+        String[] textos = new String[4];
+        try {
+            for (int i = 0; i < textos.length; i++) {
+                textos[i] = new String(Base64.getDecoder().decode(copias[i]),
+                        StandardCharsets.UTF_8);
+            }
+        } catch (IllegalArgumentException e) {
+            throw new ArchivoCorruptoException("El manifiesto de guardado está dañado");
+        }
+        Path[] destinos = {
+                persistenciaPedVen.getArchivoVentas(),
+                persistenciaPedVen.getArchivoReservas(),
+                persistenciaPedVen.getArchivoPedidos(),
+                persistenciaInv.getArchivoInventario()
+        };
+        escribirTodoONada(destinos, textos);
+        try {
+            Files.deleteIfExists(manifiesto);
+        } catch (IOException e) {
+            throw new UncheckedIOException("Recuperación aplicada, pero manifiesto no pudo borrarse", e);
+        }
+        return true;
     }
 
     // Reconstrucción al iniciar la sede (requisito del enunciado).
@@ -239,6 +468,7 @@ public class GestorArchivos {
     // Devuelve true si había datos guardados, false si es el primer arranque.
     public boolean cargarTodo() {
 
+        recuperarSnapshotPendiente();
         limpiarTemporales();
         boolean habiaDatos = hayDatosGuardados();
 

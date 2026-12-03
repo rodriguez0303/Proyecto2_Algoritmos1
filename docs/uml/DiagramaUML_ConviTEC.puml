@@ -1,0 +1,1303 @@
+@startuml
+
+title Diagrama de clases - Sistema ConviTEC
+
+' Configuración visual del diagrama
+hide circle
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor White
+skinparam classBorderColor Black
+skinparam classFontColor Black
+skinparam classFontStyle bold
+skinparam ArrowColor Black
+skinparam shadowing false
+skinparam roundCorner 0
+skinparam monochrome true
+skinparam linetype polyline
+skinparam nodesep 5
+skinparam ranksep 8
+skinparam packageStyle rectangle
+
+
+
+
+' ==========================================
+' 1. PAQUETE CONTRATOS
+' ==========================================
+
+package "Contratos" {
+
+    interface Identificable <<interface>> {
+        +{abstract} getCodigo(): String
+    }
+
+}
+' ==========================================
+' 2. PAQUETE ESTRUCTURAS
+' ==========================================
+package "Estructuras" {
+
+class ArbolAVL<T extends Identificable> {
+
+
+    - raiz: NodoAVL<T>
+    - cantidad: int
+    - modificado: boolean
+
+    + ArbolAVL()
+    + insertar(elemento: T): boolean
+    + buscar(codigo: String): T
+    + eliminar(codigo: String): boolean
+    + contiene(codigo: String): boolean
+    + getCantidad(): int
+    + estaVacio(): boolean
+    + getAltura(): int
+    + enOrden(): ListaEnlazada<T>
+
+    - insertarRecursivo(nodo: NodoAVL<T>, elemento: T): NodoAVL<T>
+    - eliminarRecursivo(nodo: NodoAVL<T>, codigo: String): NodoAVL<T>
+    - balancear(nodo: NodoAVL<T>): NodoAVL<T>
+    - rotarDerecha(y: NodoAVL<T>): NodoAVL<T>
+    - rotarIzquierda(x: NodoAVL<T>): NodoAVL<T>
+    - altura(nodo: NodoAVL<T>): int
+    - actualizarAltura(nodo: NodoAVL<T>): void
+    - factorBalance(nodo: NodoAVL<T>): int
+    - minimo(nodo: NodoAVL<T>): NodoAVL<T>
+    - enOrdenRecursivo(nodo: NodoAVL<T>, lista: ListaEnlazada<T>): void
+    - codigoValido(codigo: String): boolean
+}
+
+class ListaEnlazada<T> {
+
+    - cabeza: NodoLista<T>
+    - cola: NodoLista<T>
+    - tamaño: int
+
+    + ListaEnlazada()
+    + agregar(elemento: T): void
+    + agregarSi(elemento: T, operacion: BooleanSupplier): boolean
+    - enlazar(nuevo: NodoLista<T>): void
+    + obtener(indice: int): T
+    + tamaño(): int
+    + estaVacia(): boolean
+}
+
+class NodoAVL<T extends Identificable> {
+
+    - dato: T
+    - izquierdo: NodoAVL<T>
+    - derecho: NodoAVL<T>
+    - altura: int
+
+    ~ NodoAVL(dato: T)
+    ~ getDato(): T
+    ~ setDato(dato: T): void
+    ~ getIzquierdo(): NodoAVL<T>
+    ~ setIzquierdo(izquierdo: NodoAVL<T>): void
+    ~ getDerecho(): NodoAVL<T>
+    ~ setDerecho(derecho: NodoAVL<T>): void
+    ~ getAltura(): int
+    ~ setAltura(altura: int): void
+}
+
+class NodoLista<T> {
+
+    - dato: T {readOnly}
+    - siguiente: NodoLista<T>
+
+    ~ NodoLista(dato: T)
+    ~ getDato(): T
+    ~ getSiguiente(): NodoLista<T>
+    ~ setSiguiente(siguiente: NodoLista<T>): void
+}
+}
+' ==========================================
+' 3. PAQUETE MODELO
+' ==========================================
+package "Modelo" {
+class Producto {
+
+    - codigo: String {readOnly}
+    - nombre: String {readOnly}
+    - descripcion: String {readOnly}
+    - categoria: String {readOnly}
+    - precio: BigDecimal {readOnly}
+
+    + Producto(codigo: String, nombre: String, descripcion: String, categoria: String, precio: BigDecimal)
+    + getCodigo(): String
+    + getNombre(): String
+    + getDescripcion(): String
+    + getCategoria(): String
+    + getPrecio(): BigDecimal
+    + toString(): String
+}
+
+class DetallePedido {
+
+    - codigoProducto: String {readOnly}
+    - cantidad: int {readOnly}
+    - precioUnitario: BigDecimal {readOnly}
+
+    + DetallePedido(codigoProducto: String, cantidad: int, precioUnitario: BigDecimal)
+    + getCodigoProducto(): String
+    + getCantidad(): int
+    + getPrecioUnitario(): BigDecimal
+    + getSubtotal(): BigDecimal
+}
+enum EstadoPedido <<enumeration>> {
+
+    PENDIENTE
+    CONFIRMADO
+    EN_ENTREGA
+    ENTREGADO
+    CANCELADO
+}
+class Pedido {
+
+    - id: String {readOnly}
+    - fechaCreacion: LocalDateTime {readOnly}
+    - destino: String {readOnly}
+    - estado: EstadoPedido
+    - controlEntrega: Object
+    - detalles: ListaEnlazada<DetallePedido> {readOnly}
+    - restaurado: boolean
+
+    + Pedido(id: String, destino: String)
+    - Pedido(id: String, destino: String, fechaCreacion: LocalDateTime)
+
+    + {static} restaurar(id: String, destino: String, fechaCreacion: LocalDateTime, estado: EstadoPedido, detallesGuardados: ListaEnlazada<DetallePedido>): Pedido
+    + getId(): String
+    + getDestino(): String
+    + getFechaCreacion(): LocalDateTime
+    + getEstado(): EstadoPedido
+    + agregarDetalle(detalle: DetallePedido): void
+    + getCantidadDetalles(): int
+    + getDetalle(indice: int): DetallePedido
+    + getTotal(): BigDecimal
+    + vincularGestor(control: Object): boolean
+    + completarEntregaConVenta(control: Object, idVenta: String, codigoSede: String, aplicarEntrega: Predicate<Venta>): boolean
+    + recuperarEntregaInterrumpida(control: Object): boolean
+    + cambiarEstado(nuevoEstado: EstadoPedido): void
+}
+class Reserva {
+
+    - id: String {readOnly}
+    - idPedido: String {readOnly}
+    - codigoProducto: String {readOnly}
+    - sedeOrigen: String {readOnly}
+    - sedeDestino: String {readOnly}
+    - cantidad: int {readOnly}
+    - estado: EstadoReserva
+
+    + Reserva(id: String, idPedido: String, codigoProducto: String, sedeOrigen: String, sedeDestino: String, cantidad: int)
+
+    - {static} validarTexto(valor: String, campo: String): String
+
+    + getId(): String
+    + getIdPedido(): String
+    + getCodigoProducto(): String
+    + getSedeOrigen(): String
+    + getSedeDestino(): String
+    + getCantidad(): int
+    + getEstado(): EstadoReserva
+    + confirmar(): void
+    + cancelar(): void
+    + consumir(): void
+}
+
+enum EstadoReserva <<enumeration>> {
+
+    PENDIENTE
+    CONFIRMADA
+    CANCELADA
+    CONSUMIDA
+}
+class Sede {
+
+    - codigo: String
+    - nombre: String
+    - inventario: Inventario
+
+    + Sede(codigo: String, nombre: String)
+    + getCodigo(): String
+    + getNombre(): String
+    + getInventario(): Inventario
+}
+
+class Venta {
+
+    - id: String {readOnly}
+    - idPedido: String {readOnly}
+    - codigoSede: String {readOnly}
+    - fecha: LocalDateTime {readOnly}
+    - detalles: ListaEnlazada<DetallePedido> {readOnly}
+    - total: BigDecimal {readOnly}
+
+    + Venta(id: String, pedido: Pedido, codigoSede: String)
+    - Venta(id: String, pedido: Pedido, codigoSede: String, estadoRequerido: EstadoPedido)
+    - Venta(id: String, idPedido: String, codigoSede: String, fecha: LocalDateTime, detallesGuardados: ListaEnlazada<DetallePedido>)
+
+    ~ {static} prepararEntrega(id: String, pedido: Pedido, codigoSede: String): Venta
+    + {static} restaurar(id: String, idPedido: String, codigoSede: String, fecha: LocalDateTime, detalles: ListaEnlazada<DetallePedido>): Venta
+    - {static} validarTexto(valor: String, campo: String): String
+
+    + getId(): String
+    + getIdPedido(): String
+    + getCodigoSede(): String
+    + getFecha(): LocalDateTime
+    + getCantidadDetalles(): int
+    + getDetalle(indice: int): DetallePedido
+    + getTotal(): BigDecimal
+    + calcularTotal(): BigDecimal
+}
+}
+' ==========================================
+' 4. PAQUETE INVENTARIO
+' ==========================================
+package "Inventario" {
+class ExistenciaProducto {
+
+    ~ {static} BLOQUEO_SALDOS: Object {readOnly}
+    - codigoProducto: String {readOnly}
+    - cantidadTotal: int
+    - cantidadReservada: int
+
+    + ExistenciaProducto(codigoProducto: String, cantidadTotal: int)
+
+    + getCodigoProducto(): String
+    + getCantidadTotal(): int
+    + getCantidadReservada(): int
+    + getCantidadDisponible(): int
+    + agregarUnidades(cantidad: int): void
+    + reservar(cantidad: int): boolean
+    + liberarReserva(cantidad: int): void
+    + descontarReserva(cantidad: int): void
+    ~ alcanzaSaldoReservado(cantidad: long): boolean
+    ~ aplicarDescuentoValidado(cantidad: int): void
+}
+
+class Inventario {
+
+    - existencias: ExistenciaProducto[]
+    - cantidadProductos: int
+
+    + Inventario()
+    + registrarProducto(producto: ExistenciaProducto): boolean
+
+    - buscarProducto(codigo: String): ExistenciaProducto
+    - buscarIndiceProducto(codigo: String): int
+
+    + consultarDisponibles(codigo: String): int
+    + reservarProducto(codigo: String, cantidad: int): boolean
+    + liberarReserva(codigo: String, cantidad: int): void
+    + agregarUnidades(codigo: String, cantidad: int): void
+    + descontarReserva(codigo: String, cantidad: int): void
+    + descontarReservas(codigos: String[], cantidades: int[]): boolean
+    + descontarReservas(codigos: String[], cantidades: int[], saldosMinimos: long[]): boolean
+    + consultarCantidadTotal(codigo: String): int
+    + consultarCantidadReservada(codigo: String): int
+    + getCantidadProductos(): int
+
+    - ampliarCapacidad(): void
+
+    + contieneProducto(codigo: String): boolean
+    + obtenerCodigos(): String[]
+}
+class InventarioGlobal {
+
+    + {static} ESPERA_POR_DEFECTO_MS: long = 5000 {readOnly}
+
+    - sedes: ListaEnlazada<Sede> {readOnly}
+    - catalogoCompartido: ArbolAVL<Producto> {readOnly}
+    - catalogoLocal: ArbolAVL<Producto>
+    - archivoCacheCatalogo: Path
+    - sedeLocal: Sede {readOnly}
+    - gestor: GestorMensajeria {readOnly}
+    - esperaMs: long {readOnly}
+    - candadoReservaRemota: Object {readOnly}
+    - monitorRespuesta: Object {readOnly}
+    - idReservaEnEspera: String
+    - respuestaReserva: TipoMensaje
+
+    + InventarioGlobal(sedeLocal: Sede, gestor: GestorMensajeria)
+    + InventarioGlobal(sedeLocal: Sede, gestor: GestorMensajeria, esperaMs: long)
+
+    + configurarCatalogo(local: ArbolAVL<Producto>): void
+    + configurarCacheCatalogo(archivo: Path): void
+    + obtenerCatalogoGlobal(): ListaEnlazada<Producto>
+    + consultarProducto(codigo: String): Producto
+    + anunciarCatalogo(): void
+    + registrarSede(s: Sede): boolean
+    + consultarDisponibles(s: String, p: String): int
+    + consultarDisponiblesGlobal(p: String): int
+    + reservarEnSede(s: String, p: String, c: int): boolean
+    + liberarEnSede(s: String, p: String, c: int): void
+    + sincronizar(): void
+    + sincronizarProducto(p: String): void
+    + descontarEnSede(s: String, p: String, c: int): void
+    + obtenerCodigosSedes(): String[]
+    + getSedeLocal(): Sede
+    + getCantidadSedes(): int
+
+    - refrescarCatalogoLocal(): void
+    - anunciarCatalogoA(destino: String): void
+    - recibirCatalogo(m: MensajeInventario): void
+    - {static} codificar(valor: String): String
+    - {static} decodificar(valor: String): String
+    - reservarLocal(p: String, c: int): boolean
+    - solicitarReservaRemota(s: String, p: String, c: int): boolean
+    - atenderMensaje(m: MensajeInventario): void
+    - responderConsulta(m: MensajeInventario): void
+    - atenderReserva(m: MensajeInventario): void
+    - atenderRespuestaReserva(m: MensajeInventario): void
+    - atenderLiberacion(m: MensajeInventario): void
+    - atenderDescuento(m: MensajeInventario): void
+    - actualizarReplica(codigoSede: String, p: String, disponibles: int): void
+    - buscarSede(codigo: String): Sede
+}
+}
+' ==========================================
+' 5. PAQUETE MENSAJERIA
+' ==========================================
+package "Mensajeria" {
+class MensajeInventario {
+
+    + {static} DESTINO_TODAS: String = "TODAS" {readOnly}
+    - {static} SEPARADOR: char {readOnly}
+    - {static} ESCAPE: char {readOnly}
+    - {static} CANTIDAD_CAMPOS: int = 7 {readOnly}
+
+    - id: String {readOnly}
+    - tipo: TipoMensaje {readOnly}
+    - sedeOrigen: String {readOnly}
+    - sedeDestino: String {readOnly}
+    - codigoProducto: String {readOnly}
+    - cantidad: int {readOnly}
+    - detalle: String {readOnly}
+
+    + MensajeInventario(tipo: TipoMensaje, sedeOrigen: String, sedeDestino: String, codigoProducto: String, cantidad: int, detalle: String)
+    - MensajeInventario(id: String, tipo: TipoMensaje, sedeOrigen: String, sedeDestino: String, codigoProducto: String, cantidad: int, detalle: String)
+
+    - {static} validarSegunTipo(tipo: TipoMensaje, codigo: String, cantidad: int, detalle: String): void
+    + toTexto(): String
+    - {static} agregarCampo(texto: StringBuilder, valor: String, conSeparador: boolean): void
+    + {static} desdeTexto(texto: String): MensajeInventario
+    + esDifusion(): boolean
+    - {static} estaVacio(texto: String): boolean
+
+    + getId(): String
+    + getTipo(): TipoMensaje
+    + getSedeOrigen(): String
+    + getSedeDestino(): String
+    + getCodigoProducto(): String
+    + getCantidad(): int
+    + getDetalle(): String
+    + toString(): String
+}
+enum TipoMensaje {
+
+    CONSULTA
+    RESPUESTA_CONSULTA
+    RESERVA
+    CONFIRMACION
+    RECHAZO
+    LIBERACION
+    SINCRONIZACION
+    DESCUENTO
+    CATALOGO
+}
+class GestorMensajeria {
+
+    + {static} NOMBRE_EXCHANGE: String = "convitec.inventario" {readOnly}
+    + {static} PREFIJO_COLA: String = "convitec." {readOnly}
+    - {static} CAPACIDAD_IDS_RECIENTES: int = 500 {readOnly}
+
+    - codigoSede: String {readOnly}
+    - conexion: Connection
+    - canal: Channel
+    - receptor: Consumer<MensajeInventario>
+    - pendientes: ListaEnlazada<MensajeInventario>
+    - idsRecientes: String[] {readOnly}
+    - posicionIds: int
+    - cantidadIds: int
+    - cantidadDescartados: int
+
+    + GestorMensajeria(codigoSede: String)
+
+    + conectar(host: String, puerto: int, usuario: String, clave: String): void
+    + {static} nombreCola(codigoSede: String): String
+    + estaConectado(): boolean
+    + setReceptor(receptor: Consumer<MensajeInventario>): void
+    + enviarMensaje(m: MensajeInventario): void
+
+    - publicar(m: MensajeInventario): boolean
+
+    + reintentarPendientes(): void
+    + iniciarEscucha(): void
+
+    - confirmar(etiqueta: long, procesado: boolean): void
+
+    + recibirMensaje(): MensajeInventario
+    + procesarMensaje(m: MensajeInventario): void
+
+    - fueProcesado(id: String): boolean
+    - registrarId(id: String): void
+    - sumarDescartado(): void
+
+    + cerrar(): void
+    + getCodigoSede(): String
+    + getCantidadPendientes(): int
+    + obtenerPendiente(indice: int): MensajeInventario
+    + getCantidadDescartados(): int
+}
+}
+' ==========================================
+' 6. PAQUETE PEDIDOS
+' ==========================================
+package "Pedidos" {
+class GestorPedidos {
+
+    - sedeLocal: Sede {readOnly}
+    - pedidos: ListaEnlazada<Pedido> {readOnly}
+    - reservas: ListaEnlazada<Reserva> {readOnly}
+    - ventas: ListaEnlazada<Venta> {readOnly}
+    - controlEntrega: Object {readOnly}
+    - entregaEnCurso: boolean
+
+    + GestorPedidos(sedeLocal: Sede)
+
+    + registrarPedido(pedido: Pedido): boolean
+    + buscarPedido(id: String): Pedido
+    + getCodigoSedeLocal(): String
+    + getCantidadPedidos(): int
+    + obtenerPedido(indice: int): Pedido
+    + getCantidadVentas(): int
+    + obtenerVenta(indice: int): Venta
+    + buscarVenta(idVenta: String): Venta
+
+    + obtenerPedidos(): ListaEnlazada<Pedido>
+    + obtenerReservas(): ListaEnlazada<Reserva>
+    + obtenerVentas(): ListaEnlazada<Venta>
+    - {static} copiar<T>(origen: ListaEnlazada<T>): ListaEnlazada<T>
+
+    + restaurarPedidos(pedidosGuardados: ListaEnlazada<Pedido>, reservasGuardadas: ListaEnlazada<Reserva>): void
+    + restaurarVentas(ventasGuardadas: ListaEnlazada<Venta>): void
+    - {static} buscarEn(lista: ListaEnlazada<Pedido>, id: String): Pedido
+
+    + confirmarPedido(idPedido: String): boolean
+    + recuperarEntregasInterrumpidas(): int
+    + cancelarPedido(idPedido: String): boolean
+    + iniciarEntrega(idPedido: String): boolean
+    + completarEntrega(idPedido: String, idVenta: String): boolean
+
+    - completarEntregaLocal(idPedido: String, idVenta: String): boolean
+    - ventaDisponible(idVenta: String, idPedido: String): boolean
+    - descontarEntrega(inventario: Inventario, pedido: Pedido, venta: Venta): boolean
+    - validarReservasEntrega(pedido: Pedido, inventario: Inventario): ListaEnlazada<Reserva>
+    - haySaldoReservado(inventario: Inventario, codigoProducto: String): boolean
+    - saldoRequerido(codigoProducto: String): long
+    - liberarReservas(idPedido: String): void
+    - revertirReservas(inventario: Inventario, temporales: ListaEnlazada<Reserva>): void
+}
+}
+' ==========================================
+' 7. PAQUETE VENTAS
+' ==========================================
+package "Ventas" {
+class GestorVentas {
+
+    - gestorPedidos: GestorPedidos {readOnly}
+
+    + GestorVentas(gestorPedidos: GestorPedidos)
+
+    + getCodigoSedeLocal(): String
+    + getCantidadVentas(): int
+    + buscarVenta(idVenta: String): Venta
+    + obtenerVenta(indice: int): Venta
+    + consultarVentas(): ListaEnlazada<Venta>
+    + obtenerVentasPorProducto(codigo: String): BigDecimal
+    + calcularRendimiento(producto: Producto): BigDecimal
+}
+class EstadisticasVentas {
+
+    - gestorVentas: GestorVentas {readOnly}
+    - catalogo: ArbolAVL<Producto> {readOnly}
+    - inventarioGlobal: InventarioGlobal
+    - gestorPedidos: GestorPedidos {readOnly}
+    - entregasRealizadas: ListaEnlazada<Entrega> {readOnly}
+
+    + EstadisticasVentas(gestorVentas: GestorVentas, catalogo: ArbolAVL<Producto>, gestorPedidos: GestorPedidos)
+
+    + configurarInventarioGlobal(global: InventarioGlobal): void
+    + registrarEntrega(entrega: Entrega): boolean
+    + consultarEntregas(): ListaEnlazada<Entrega>
+    + obtenerProductosEstrella(): ListaEnlazada<Producto>
+    + calcularRendimientoPedido(idPedido: String): BigDecimal
+    + obtenerPedidosMenorRendimiento(): ListaEnlazada<Pedido>
+    + calcularVentasTotales(): BigDecimal
+    + generarReporte(): String
+}
+}
+' ==========================================
+' 8. PAQUETE RUTAS
+' ==========================================
+package "Rutas" {
+class Entrega {
+
+    - id: String {readOnly}
+    - ruta: ListaEnlazada<String> {readOnly}
+    - horaSalida: LocalTime {readOnly}
+    - horaLlegada: LocalTime {readOnly}
+    - tiempoTraslado: int {readOnly}
+    - pedidos: ListaEnlazada<Pedido> {readOnly}
+
+    + Entrega(id: String, ruta: ListaEnlazada<String>, horaSalida: LocalTime, tiempoTraslado: int)
+
+    + getId(): String
+    + getHoraSalida(): LocalTime
+    + getHoraLlegada(): LocalTime
+    + getTiempoTraslado(): int
+    + agregarPedido(pedido: Pedido): void
+    + calcularTiempoTotal(): int
+    + obtenerRuta(): ListaEnlazada<String>
+    + getPedidos(): ListaEnlazada<Pedido>
+
+    - {static} copiarLista<T>(lista: ListaEnlazada<T>): ListaEnlazada<T>
+}
+class GrafoDistribucion {
+
+    - vertices: ListaEnlazada<String>
+    - matriz: int[][]
+
+    + GrafoDistribucion()
+
+    + agregarVertice(codigo: String): void
+    - ampliarMatriz(): void
+    + agregarConexion(origen: int, destino: int, tiempo: int): void
+    + obtenerTiempo(origen: int, destino: int): int
+    + esAlcanzable(origen: int, destino: int): boolean
+    + obtenerVecinos(vertice: int): ListaEnlazada<Integer>
+    + obtenerCodigoVertice(vertice: int): String
+    + buscarIndiceVertice(codigo: String): int
+    + obtenerCantidadVertices(): int
+    - validarIndice(indice: int): void
+}
+class CargadorGrafoJSON {
+
+    - rutaArchivo: String
+
+    + cargarGrafo(rutaArchivo: String): GrafoDistribucion
+    + validarArchivo(rutaArchivo: String): boolean
+    + construirGrafo(contenido: String): GrafoDistribucion
+    + getRutaArchivo(): String
+
+    - {static} leerArchivo(rutaArchivo: String): String
+}
+class AnalizadorRutas <<private static final>> {
+
+    - json: String {readOnly}
+    - posicion: int
+
+    - AnalizadorRutas(json: String)
+
+    - analizar(): GrafoDistribucion
+    - leerConexion(grafo: GrafoDistribucion): void
+    - exigirCampoNuevo(campo: String, anterior: Object): void
+    - {static} obtenerOCrearVertice(grafo: GrafoDistribucion, codigo: String): int
+    - leerCodigo(campo: String): String
+    - leerTiempo(): int
+    - {static} esDigito(c: char): boolean
+    - leerCadena(): String
+    - leerEscape(): char
+    - leerUnicode(): char
+    - exigir(esperado: char): void
+    - consumir(esperado: char): boolean
+    - omitirEspacios(): void
+    - error(mensaje: String): IllegalArgumentException
+}
+class ResultadoDijkstra {
+
+    - distancia: int
+    - camino: ListaEnlazada<String>
+    - alcanzable: boolean
+
+    + ResultadoDijkstra(distancia: int, camino: ListaEnlazada<String>, alcanzable: boolean)
+
+    + getDistancia(): int
+    + getCamino(): ListaEnlazada<String>
+    + esAlcanzable(): boolean
+}
+class Dijkstra {
+
+    - grafo: GrafoDistribucion
+
+    + Dijkstra(grafo: GrafoDistribucion)
+
+    + calcularCamino(origen: int, destino: int): ResultadoDijkstra
+    + obtenerTiempoMinimo(origen: int, destino: int): int
+
+    - buscarVerticeMenorDistancia(distancias: int[], visitados: boolean[]): int
+    - reconstruirCamino(anteriores: int[], origen: int, destino: int): ListaEnlazada<String>
+    - validarIndice(indice: int, cantidadVertices: int): void
+}
+class PlanificadorEntregas {
+
+    - {static} SALIDA_MANANA: LocalTime = 11:00 {readOnly}
+    - {static} SALIDA_TARDE: LocalTime = 15:00 {readOnly}
+
+    - grafo: GrafoDistribucion {readOnly}
+    - dijkstra: Dijkstra {readOnly}
+    - pedidosPendientes: ListaEnlazada<Pedido> {readOnly}
+    - iniciados: ListaEnlazada<Pedido> {readOnly}
+    - gestor: GestorPedidos {readOnly}
+    - verticeOrigen: String {readOnly}
+    - reloj: Clock {readOnly}
+    - ultimaSalida: LocalDateTime
+    - incidencias: ListaEnlazada<String>
+
+    + PlanificadorEntregas(grafo: GrafoDistribucion, gestor: GestorPedidos, verticeOrigen: String)
+    + PlanificadorEntregas(grafo: GrafoDistribucion, gestor: GestorPedidos, verticeOrigen: String, reloj: Clock)
+
+    + validarDestino(destino: String): boolean
+    + agregarPedido(pedido: Pedido): void
+    + restaurarEnEntrega(pedido: Pedido): void
+    + generarRecorrido(): ListaEnlazada<Entrega>
+    + seleccionarSiguienteDestino(): Pedido
+    + esMinutoDeSalida(): boolean
+    + ejecutarEntregas(): void
+    + obtenerIncidencias(): ListaEnlazada<String>
+
+    - planificar(salida: LocalDateTime): ListaEnlazada<Entrega>
+    - obtenerCandidatos(origen: int): ListaEnlazada<Pedido>[]
+    - elegirParada(origen: int, candidatos: ListaEnlazada<Pedido>[], informarInalcanzables: boolean): Parada
+    - ejecutarPedido(pedido: Pedido): void
+    - siguienteIdVenta(): String
+    - informarSinRuta(candidatos: ListaEnlazada<Pedido>[]): void
+    - informarRestantes(candidatos: ListaEnlazada<Pedido>[], ubicacion: int): void
+    - informarGrupo(grupo: ListaEnlazada<Pedido>, motivo: String): void
+    - informar(pedido: Pedido, motivo: String): void
+    - {static} contiene(pedidos: ListaEnlazada<Pedido>, pedido: Pedido): boolean
+}
+
+class Parada <<private record>> {
+
+    - vertice: int {readOnly}
+    - camino: ResultadoDijkstra {readOnly}
+
+    - Parada(vertice: int, camino: ResultadoDijkstra)
+
+    + vertice(): int
+    + camino(): ResultadoDijkstra
+}
+}
+' ==========================================
+' 9. PAQUETE PERSISTENCIA
+' ==========================================
+package "Persistencia" {
+class ArchivoCorruptoException {
+
+    - {static} serialVersionUID: long = 1L {readOnly}
+
+    + ArchivoCorruptoException(mensaje: String)
+    + ArchivoCorruptoException(mensaje: String, causa: Throwable)
+}
+class FormatoArchivo {
+
+    ~ {static} SEPARADOR: char {readOnly}
+    ~ {static} ESCAPE: char {readOnly}
+    ~ {static} VERSION: String = "1" {readOnly}
+    ~ {static} PREFIJO: String = "CONVITEC" {readOnly}
+    ~ {static} FIN: String = "FIN" {readOnly}
+    ~ {static} EXTENSION_TEMPORAL: String = ".tmp" {readOnly}
+
+    - FormatoArchivo()
+
+    ~ {static} escapar(valor: String): String
+    ~ {static} unir(campos: String...): String
+    ~ {static} dividir(linea: String): String[]
+    ~ {static} armarContenido(tipo: String, lineas: String[], cantidad: int): String
+    ~ {static} escribirTemporal(destino: Path, contenido: String): Path
+    ~ {static} reemplazar(temporal: Path, destino: Path): void
+    ~ {static} escribirSeguro(destino: Path, contenido: String): void
+    ~ {static} rutaTemporal(destino: Path): Path
+    ~ {static} leerValidado(archivo: Path, tipoEsperado: String): String[]
+    ~ {static} leerEntero(texto: String, campo: String): int
+    ~ {static} exigirCampos(campos: String[], esperados: int, linea: String): void
+}
+
+class GestorArchivos {
+
+    - {static} SNAPSHOT_PENDIENTE: String = ".convitec-snapshot-pendiente" {readOnly}
+    - {static} SNAPSHOT_TIPO: String = "SNAPSHOT_SEDE" {readOnly}
+
+    + {static} ARCHIVO_INVENTARIO: String = "inventario.txt" {readOnly}
+    + {static} ARCHIVO_PEDIDOS: String = "pedidos.txt" {readOnly}
+    + {static} ARCHIVO_RESERVAS: String = "reservas.txt" {readOnly}
+    + {static} ARCHIVO_VENTAS: String = "ventas.txt" {readOnly}
+    + {static} ARCHIVO_CATALOGO: String = "catalogo.txt" {readOnly}
+
+    - rutaBase: Path {readOnly}
+    - persistenciaInv: PersistenciaInventario {readOnly}
+    - persistenciaPedVen: PersistenciaPedidosVentas {readOnly}
+    - sede: Sede {readOnly}
+    - gestorPedidos: GestorPedidos {readOnly}
+    - carpetaSede: Path {readOnly}
+
+    + GestorArchivos(rutaBase: String, sede: Sede, gestorPedidos: GestorPedidos)
+
+    + guardarInventario(): void
+    + cargarInventario(): void
+    + guardarPedidos(): void
+    + cargarPedidos(): void
+    + guardarVentas(): void
+    + cargarVentas(): void
+    + guardarCatalogo(catalogo: ArbolAVL<Producto>): void
+    + cargarCatalogo(catalogo: ArbolAVL<Producto>): void
+    + guardarEstadoCompleto(catalogo: ArbolAVL<Producto>): void
+    + guardarTodo(): void
+    + recuperarSnapshotPendiente(): boolean
+    + cargarTodo(): boolean
+    + hayDatosGuardados(): boolean
+    + eliminarTodo(): boolean
+
+    - escribirTodoONada(destinos: Path[], contenidos: String[]): void
+    - {static} borrarTemporales(temporales: Path[]): void
+    - limpiarTemporales(): void
+    - verificarReservas(): void
+    - {static} nombreCarpeta(codigo: String): String
+
+    + getRutaBase(): Path
+    + getCarpetaSede(): Path
+    + getPersistenciaInv(): PersistenciaInventario
+    + getPersistenciaPedVen(): PersistenciaPedidosVentas
+}
+class PersistenciaInventario {
+
+    ~ {static} TIPO: String = "INVENTARIO" {readOnly}
+    - {static} MARCA_PRODUCTO: String = "P" {readOnly}
+    - archivoInventario: Path {readOnly}
+
+    + PersistenciaInventario(archivoInventario: Path)
+    + PersistenciaInventario(archivoInventario: String)
+
+    + guardar(inventario: Inventario): void
+    ~ serializar(inventario: Inventario): String
+    + cargar(): Inventario
+    - agregarLinea(inventario: Inventario, linea: String): void
+    + existeArchivo(): boolean
+    + eliminarArchivo(): boolean
+    + getArchivoInventario(): Path
+    - {static} validarTexto(texto: String): String
+}
+class PersistenciaPedidosVentas {
+
+    ~ {static} TIPO_PEDIDOS: String = "PEDIDOS" {readOnly}
+    ~ {static} TIPO_RESERVAS: String = "RESERVAS" {readOnly}
+    ~ {static} TIPO_VENTAS: String = "VENTAS" {readOnly}
+
+    - {static} MARCA_PEDIDO: String = "PED" {readOnly}
+    - {static} MARCA_DETALLE: String = "DET" {readOnly}
+    - {static} MARCA_RESERVA: String = "RES" {readOnly}
+    - {static} MARCA_VENTA: String = "VEN" {readOnly}
+
+    - archivoPedidos: Path {readOnly}
+    - archivoVentas: Path {readOnly}
+    - archivoReservas: Path {readOnly}
+
+    + PersistenciaPedidosVentas(archivoPedidos: Path, archivoVentas: Path, archivoReservas: Path)
+
+    + guardarPedidos(pedidos: ListaEnlazada<Pedido>): void
+    ~ serializarPedidos(pedidos: ListaEnlazada<Pedido>): String
+    + cargarPedidos(): ListaEnlazada<Pedido>
+
+    + guardarReservas(reservas: ListaEnlazada<Reserva>): void
+    ~ serializarReservas(reservas: ListaEnlazada<Reserva>): String
+    + cargarReservas(): ListaEnlazada<Reserva>
+
+    + guardarVentas(ventas: ListaEnlazada<Venta>): void
+    ~ serializarVentas(ventas: ListaEnlazada<Venta>): String
+    + cargarVentas(): ListaEnlazada<Venta>
+
+    + existeArchivoPedidos(): boolean
+    + existeArchivoVentas(): boolean
+    + existeArchivoReservas(): boolean
+    + eliminarArchivos(): boolean
+
+    + getArchivoPedidos(): Path
+    + getArchivoVentas(): Path
+    + getArchivoReservas(): Path
+
+    - {static} lineaDetalle(d: DetallePedido): String
+    - {static} leerDetalles(lineas: String[], inicio: int, cantidad: int, destino: ListaEnlazada<DetallePedido>, dueño: String): int
+    - {static} exigirMarca(campos: String[], marca: String, linea: String): void
+    - {static} leerFecha(texto: String): LocalDateTime
+    - {static} leerDinero(texto: String): BigDecimal
+    - {static} leerEstadoPedido(texto: String): EstadoPedido
+    - {static} exigirLista(lista: ListaEnlazada<?>, nombre: String): void
+    - {static} escribir(ruta: Path, contenido: String, nombre: String): void
+    - {static} leer(ruta: Path, tipo: String, nombre: String): String[]
+}
+
+class PersistenciaEntregas {
+
+    + {static} ARCHIVO: String = "entregas.txt" {readOnly}
+    - {static} TIPO: String = "ENTREGAS" {readOnly}
+
+    - PersistenciaEntregas()
+
+    + {static} guardar(carpeta: Path, estadisticas: EstadisticasVentas): void
+    + {static} cargar(carpeta: Path, estadisticas: EstadisticasVentas, gestor: GestorPedidos): void
+
+    - {static} codificarRuta(ruta: ListaEnlazada<String>): String
+    - {static} decodificarRuta(texto: String): ListaEnlazada<String>
+    - {static} codificarPedidos(pedidos: ListaEnlazada<Pedido>): String
+    - {static} codificar(valor: String): String
+    - {static} decodificar(valor: String): String
+}
+class PersistenciaCatalogoGlobal {
+
+    - {static} TIPO: String = "CATALOGO_GLOBAL_CACHE" {readOnly}
+
+    - PersistenciaCatalogoGlobal()
+
+    + {static} cargar(archivo: Path): ArbolAVL<Producto>
+    + {static} guardar(archivo: Path, catalogo: ArbolAVL<Producto>): void
+}
+}
+' ==========================================
+' 10. PAQUETE COORDINACION
+' ==========================================
+
+package "Coordinacion" {
+class Asignacion {
+
+    - codigoProducto: String {readOnly}
+    - sede: String {readOnly}
+    - cantidad: int {readOnly}
+
+    + Asignacion(codigoProducto: String, sede: String, cantidad: int)
+
+    + getCodigoProducto(): String
+    + getSede(): String
+    + getCantidad(): int
+    + toString(): String
+}
+class AsignacionInventario {
+
+    - idPedido: String {readOnly}
+    - asignaciones: ListaEnlazada<Asignacion>
+    - estado: EstadoReserva
+    - motivo: String
+    - completa: boolean
+
+    + AsignacionInventario(idPedido: String)
+
+    + agregarAsignacion(prod: String, sede: String, cant: int): void
+    + obtenerAsignaciones(): ListaEnlazada<Asignacion>
+    + calcularAsignacion(p: Pedido, invGlobal: InventarioGlobal): void
+    - {static} ordenarDescendente(sedes: String[], disponibles: int[]): void
+    + cubrePedido(p: Pedido): boolean
+    + cantidadAsignada(codigoProducto: String): int
+    - totalUnidades(): int
+    + confirmar(): void
+    + cancelar(motivoCancelacion: String): void
+    - exigirPendiente(): void
+    + getIdPedido(): String
+    + getEstado(): EstadoReserva
+    + getMotivo(): String
+    + estaCompleta(): boolean
+    + getCantidadAsignaciones(): int
+    + toString(): String
+}
+class CoordinadorAbastecimiento {
+
+    - inventarioGlobal: InventarioGlobal {readOnly}
+    - gestorMensajeria: GestorMensajeria {readOnly}
+    - enCurso: ListaEnlazada<AsignacionInventario>
+    - candadoLista: Object {readOnly}
+
+    + CoordinadorAbastecimiento(inventarioGlobal: InventarioGlobal, gestorMensajeria: GestorMensajeria)
+
+    + reservarExistencias(asig: AsignacionInventario): String
+    + confirmarAbastecimiento(idPedido: String): void
+    ~ revertirConfirmacion(idPedido: String): void
+    + descontarExistencias(asig: AsignacionInventario): void
+    + liberarAbastecimiento(idPedido: String): void
+    + actualizarInventarioRemoto(): void
+    + estaEnCurso(idPedido: String): boolean
+    + getCantidadEnCurso(): int
+    ~ hayConexion(): boolean
+
+    - devolver(lista: ListaEnlazada<Asignacion>): void
+    - sincronizarProductos(lista: ListaEnlazada<Asignacion>): void
+    - tieneRemotas(plan: ListaEnlazada<Asignacion>, local: String): boolean
+    - buscarEnCurso(idPedido: String): AsignacionInventario
+    - exigirEnCurso(idPedido: String): AsignacionInventario
+    - quitarEnCurso(idPedido: String): void
+    - codigoLocal(): String
+    - inventarioLocal(): Inventario
+}
+class CoordinadorReservas {
+
+    + {static} PREFIJO_RESERVA: String = "RC-" {readOnly}
+
+    - gestorPedidos: GestorPedidos {readOnly}
+    - inventarioGlobal: InventarioGlobal {readOnly}
+    - gestorMensajeria: GestorMensajeria {readOnly}
+    - abastecimiento: CoordinadorAbastecimiento {readOnly}
+    - asignaciones: ListaEnlazada<AsignacionInventario> {readOnly}
+    - reservas: ListaEnlazada<Reserva> {readOnly}
+    - planificador: PlanificadorEntregas
+
+    + CoordinadorReservas(gestorPedidos: GestorPedidos, inventarioGlobal: InventarioGlobal, gestorMensajeria: GestorMensajeria)
+    ~ CoordinadorReservas(gestorPedidos: GestorPedidos, inventarioGlobal: InventarioGlobal, gestorMensajeria: GestorMensajeria, abastecimiento: CoordinadorAbastecimiento)
+
+    + configurarValidacionRuta(planificador: PlanificadorEntregas): void
+    + procesarReserva(p: Pedido): boolean
+    - fallar(asig: AsignacionInventario, motivo: String): boolean
+    + confirmarReserva(idPedido: String): void
+    + cancelarReserva(idPedido: String): void
+    - cancelarPendiente(asig: AsignacionInventario, motivo: String): void
+    + cancelarPendientes(): int
+
+    + consultarEstadoReserva(idPedido: String): Reserva
+    + obtenerReservas(idPedido: String): ListaEnlazada<Reserva>
+    + consultarAsignacion(idPedido: String): AsignacionInventario
+    + consultarEstado(idPedido: String): EstadoReserva
+    + consultarMotivo(idPedido: String): String
+    + getCantidadAsignaciones(): int
+    + getAbastecimiento(): CoordinadorAbastecimiento
+    + getGestorMensajeria(): GestorMensajeria
+
+    - buscarAsignacion(idPedido: String): AsignacionInventario
+    - exigirAsignacion(idPedido: String): AsignacionInventario
+    - confirmarReservasDe(idPedido: String): void
+    - cancelarReservasDe(idPedido: String): void
+    - {static} normalizar(id: String): String
+}
+}
+' ==========================================
+' 11. PAQUETE CONFIGURACION
+' ==========================================
+package "Configuracion" {
+class ConfiguracionSede {
+
+    - codigoSede: String {readOnly}
+    - nombreSede: String {readOnly}
+    - hostRabbitMQ: String {readOnly}
+    - puertoRabbitMQ: int {readOnly}
+    - usuarioRabbitMQ: String {readOnly}
+    - contrasenaRabbitMQ: String {readOnly}
+    - puertoWeb: int {readOnly}
+    - rutaDatos: String {readOnly}
+    - rutaGrafo: String {readOnly}
+    - verticeOrigen: String {readOnly}
+
+    + ConfiguracionSede(codigoSede: String, nombreSede: String, hostRabbitMQ: String, puertoRabbitMQ: int, usuarioRabbitMQ: String, contrasenaRabbitMQ: String, puertoWeb: int, rutaDatos: String, rutaGrafo: String, verticeOrigen: String)
+
+    + getCodigoSede(): String
+    + getNombreSede(): String
+    + getHostRabbitMQ(): String
+    + getPuertoRabbitMQ(): int
+    + getUsuarioRabbitMQ(): String
+    + getContrasenaRabbitMQ(): String
+    + getPuertoWeb(): int
+    + getRutaDatos(): String
+    + getRutaGrafo(): String
+    + getVerticeOrigen(): String
+}
+class InicializadorSede {
+
+    - config: ConfiguracionSede {readOnly}
+    - sede: Sede
+    - catalogo: ArbolAVL<Producto>
+    - gestorArchivos: GestorArchivos
+    - gestorPedidos: GestorPedidos
+    - gestorVentas: GestorVentas
+    - estadisticasVentas: EstadisticasVentas
+    - grafo: GrafoDistribucion
+    - planificador: PlanificadorEntregas
+    - gestorMensajeria: GestorMensajeria
+    - inventarioGlobal: InventarioGlobal
+    - coordinadorReservas: CoordinadorReservas
+    - servicioWeb: ServicioWeb
+    - iniciada: boolean
+
+    + InicializadorSede(config: ConfiguracionSede)
+
+    + iniciarSede(): void
+    + recuperarDatos(): void
+    + reconstruirEstructuras(): void
+    + sincronizarInventarioGlobal(): void
+    + getSede(): Sede
+    + getCatalogo(): ArbolAVL<Producto>
+    + getGestorArchivos(): GestorArchivos
+    + getGestorMensajeria(): GestorMensajeria
+    + getInventarioGlobal(): InventarioGlobal
+    + getCoordinadorReservas(): CoordinadorReservas
+    + getEstadisticasVentas(): EstadisticasVentas
+    + getServicioWeb(): ServicioWeb
+    + estaIniciada(): boolean
+}
+class AplicacionConviTEC {
+
+    - config: ConfiguracionSede {readOnly}
+    - inicializador: InicializadorSede
+    - sede: Sede
+    - servicioWeb: ServicioWeb
+    - servidorHttp: ServidorWeb
+    - programadorEntregas: ScheduledExecutorService
+    - enFuncionamiento: boolean
+
+    + AplicacionConviTEC(config: ConfiguracionSede)
+
+    + iniciar(): void
+    + detener(): void
+    + iniciarServidorWeb(): void
+    - iniciarProgramadorEntregas(): void
+    - detenerProgramadorEntregas(): void
+    + detenerServidorWeb(): void
+    + obtenerPuertoServidorWeb(): int
+    + obtenerServicioWeb(): ServicioWeb
+    + {static} main(args: String[]): void
+}
+}
+' ==========================================
+' 12. PAQUETE WEB
+' ==========================================
+package "Web" {
+class ServicioWeb {
+
+    - sedeLocal: Sede {readOnly}
+    - catalogo: ArbolAVL<Producto> {readOnly}
+    - inventarioGlobal: InventarioGlobal {readOnly}
+    - gestorPedidos: GestorPedidos {readOnly}
+    - gestorVentas: GestorVentas {readOnly}
+    - estadisticasVentas: EstadisticasVentas {readOnly}
+    - planificador: PlanificadorEntregas {readOnly}
+    - coordinadorReservas: CoordinadorReservas {readOnly}
+    - persistenciaLocal: GestorArchivos
+
+    + ServicioWeb(sedeLocal: Sede, catalogo: ArbolAVL<Producto>, inventarioGlobal: InventarioGlobal, gestorPedidos: GestorPedidos, gestorVentas: GestorVentas, estadisticasVentas: EstadisticasVentas, planificador: PlanificadorEntregas)
+
+    + ServicioWeb(sedeLocal: Sede, catalogo: ArbolAVL<Producto>, inventarioGlobal: InventarioGlobal, gestorPedidos: GestorPedidos, gestorVentas: GestorVentas, estadisticasVentas: EstadisticasVentas, planificador: PlanificadorEntregas, coordinadorReservas: CoordinadorReservas)
+
+    + configurarPersistencia(archivos: GestorArchivos): void
+    + crearProducto(codigo: String, nombre: String, descripcion: String, categoria: String, precio: BigDecimal): String
+    + registrarPedido(pedido: Pedido): String
+    + registrarPedidoDistribuido(pedido: Pedido): String
+    + consultarInventario(): String
+    + consultarCatalogoGlobal(): String
+    + agregarUnidades(codigoProducto: String, cantidad: int): String
+    + consultarHistorialPedidos(): String
+    + consultarPedidosPendientes(): String
+    + consultarPedidosNoEntregados(): String
+    + consultarEntregasPendientes(): String
+    + consultarHistorialVentas(): String
+    + obtenerRutas(): String
+    + consultarSiguienteDestino(): String
+    + ejecutarEntrega(idEntrega: String): String
+    + ejecutarSalidaAutomatica(): void
+    + consultarEstadisticas(): String
+
+    - guardarCambioLocal(incluirCatalogo: boolean): String
+    - registrarPedidoInterno(pedido: Pedido, distribuido: boolean): String
+    - consultarPedidosPendientes(incluirConfirmados: boolean): String
+    - agregarInformacionPedido(respuesta: StringBuilder, pedido: Pedido): void
+    - agregarInformacionDetalle(respuesta: StringBuilder, detalle: DetallePedido): void
+    - agregarInformacionEntrega(respuesta: StringBuilder, entrega: Entrega): void
+    - agregarIncidencias(respuesta: StringBuilder): void
+}
+class RespuestaWeb {
+
+    - codigo: int {readOnly}
+    - mensaje: String {readOnly}
+    - datos: StringBuilder {readOnly}
+
+    + RespuestaWeb(codigo: int, mensaje: String)
+
+    + {static} exito(datos: String): RespuestaWeb
+    + {static} exito(codigo: int, mensaje: String, datos: String): RespuestaWeb
+    + {static} error(mensaje: String): RespuestaWeb
+    + {static} error(codigo: int, mensaje: String): RespuestaWeb
+    + agregarDato(clave: String, valor: String): RespuestaWeb
+    + getCodigo(): int
+    + getMensaje(): String
+    + aJSON(): String
+    + {static} escapar(texto: String): String
+}
+class ControladorWeb {
+
+    - {static} MAX_CUERPO: int = 16384 {readOnly}
+    - servicioWeb: ServicioWeb {readOnly}
+
+    + ControladorWeb(servicioWeb: ServicioWeb)
+
+    + atender(req: HttpExchange, ruta: String): RespuestaWeb
+    + registrarPedido(req: HttpExchange): RespuestaWeb
+    + obtenerRutas(req: HttpExchange): RespuestaWeb
+    + consultarEstadisticas(req: HttpExchange): RespuestaWeb
+    + ejecutarEntrega(req: HttpExchange): RespuestaWeb
+    - {static} soloGet(req: HttpExchange, consulta: Consulta): RespuestaWeb
+    - {static} leerFormulario(req: HttpExchange): String[][]
+    - {static} obligatorio(campos: String[][], nombre: String, maximo: int): String
+}
+
+interface Consulta <<private interface>> {
+    + {abstract} ejecutar(): RespuestaWeb
+}
+
+class CuerpoDemasiadoGrande <<public static final>> {
+    - {static} serialVersionUID: long = 1L {readOnly}
+}
+
+class ServidorWeb {
+
+    - puerto: int {readOnly}
+    - context: String {readOnly}
+    - servicioWeb: ServicioWeb {readOnly}
+    - controlador: ControladorWeb {readOnly}
+    - servidor: HttpServer
+    - hilos: ExecutorService
+    - origenCors: String
+
+    + ServidorWeb(puerto: int, context: String, servicioWeb: ServicioWeb)
+
+    + iniciar(): void
+    + detener(): void
+    + registrarRutas(): void
+    + configurarCORS(): void
+    + getPuerto(): int
+    + getContext(): String
+    - atender(intercambio: HttpExchange): void
+    - agregarCabecerasCors(req: HttpExchange): void
+    - servirEstatico(req: HttpExchange, ruta: String): void
+    - {static} responderJson(req: HttpExchange, respuesta: RespuestaWeb): void
+    - {static} validarContexto(context: String): String
+}
+}
+' ==========================================
+' 13. MAIN
+' ==========================================
+
+class Main {
+
+    + {static} main(args: String[]): void
+}
+
+' ==========================================
+' RELACIONES ENTRE CLASES
+' ==========================================
+
+' Clase externa de Java
+class RuntimeException <<java.lang>>
+
+' Vista detallada con relaciones principales; consultar DiagramaUML_ConviTECfinal.puml para todas las relaciones.
+' Relaciones de uso (Usage)
+ArbolAVL ..> Identificable : <<use>>
+
+' Relaciones de dependencia (Dependency)
+Pedido ..> Venta
+Venta ..> Pedido
+InventarioGlobal ..> PersistenciaCatalogoGlobal
+CargadorGrafoJSON ..> GrafoDistribucion
+AnalizadorRutas ..> GrafoDistribucion
+Dijkstra ..> ResultadoDijkstra
+PlanificadorEntregas ..> Entrega
+FormatoArchivo ..> ArchivoCorruptoException
+PersistenciaInventario ..> Inventario
+PersistenciaInventario ..> FormatoArchivo
+PersistenciaPedidosVentas ..> Pedido
+PersistenciaPedidosVentas ..> FormatoArchivo
+PersistenciaEntregas ..> EstadisticasVentas
+PersistenciaEntregas ..> FormatoArchivo
+PersistenciaCatalogoGlobal ..> ArbolAVL
+PersistenciaCatalogoGlobal ..> FormatoArchivo
+AsignacionInventario ..> Pedido
+AsignacionInventario ..> InventarioGlobal
+InicializadorSede ..> CargadorGrafoJSON
+ControladorWeb ..> RespuestaWeb
+Consulta ..> RespuestaWeb
+Main ..> AplicacionConviTEC
+
+' Relaciones de composición (Composition)
+AsignacionInventario "0..1" *-- "0..*" Asignacion : asignaciones
+Inventario "0..1" *-- "0..*" ExistenciaProducto : existencias
+ArbolAVL "0..1" *-- "0..1" NodoAVL : raiz
+NodoAVL "0..1" *-- "0..2" NodoAVL : izquierdo / derecho
+ListaEnlazada "1" *-- "0..*" NodoLista : nodos
+Sede "1" *-- "1" Inventario : inventario
+InventarioGlobal "0..1" *-- "1" ArbolAVL : catalogoCompartido
+EstadisticasVentas "0..1" *-- "0..*" Entrega : entregasRealizadas
+PlanificadorEntregas "0..1" *-- "1" Dijkstra : dijkstra
+GestorArchivos "0..1" *-- "1" PersistenciaInventario : persistenciaInv
+GestorArchivos "0..1" *-- "1" PersistenciaPedidosVentas : persistenciaPedVen
+CoordinadorReservas "0..1" *-- "0..*" AsignacionInventario : asignaciones
+CoordinadorReservas "0..1" *-- "0..*" Reserva : reservas
+InicializadorSede "0..1" *-- "0..1" Sede : sede
+InicializadorSede "0..1" *-- "0..1" GestorArchivos : gestorArchivos
+InicializadorSede "0..1" *-- "0..1" GestorPedidos : gestorPedidos
+InicializadorSede "0..1" *-- "0..1" InventarioGlobal : inventarioGlobal
+InicializadorSede "0..1" *-- "0..1" ServicioWeb : servicioWeb
+AplicacionConviTEC "0..1" *-- "0..1" InicializadorSede : inicializador
+AplicacionConviTEC "0..1" *-- "0..1" ServidorWeb : servidorHttp
+ServidorWeb "0..1" *-- "1" ControladorWeb : controlador
+
+' Relaciones de agregación (Aggregation)
+InventarioGlobal "0..*" o-- "1..*" Sede : sedes
+GestorMensajeria "0..*" o-- "0..*" MensajeInventario : pendientes
+GestorPedidos "0..1" o-- "0..*" Pedido : pedidos
+GestorPedidos "0..*" o-- "0..*" Reserva : reservas
+GestorPedidos "0..1" o-- "0..*" Venta : ventas
+Entrega "0..*" o-- "0..*" Pedido : pedidos
+PlanificadorEntregas "0..*" o-- "0..*" Pedido : pedidos
+CoordinadorAbastecimiento "0..*" o-- "0..*" AsignacionInventario : enCurso
+InicializadorSede "0..*" o-- "0..1" GrafoDistribucion : grafo
+
+' Relaciones de anidamiento (Nesting)
+CargadorGrafoJSON +-- AnalizadorRutas
+PlanificadorEntregas +-- Parada
+ControladorWeb +-- Consulta
+ControladorWeb +-- CuerpoDemasiadoGrande
+
+' Relaciones de generalización (Generalization)
+ArchivoCorruptoException --|> RuntimeException
+
+' Relaciones de realización (Realization)
+Producto ..|> Identificable
+
+' Relaciones de asociación (Association)
+Venta "0..*" --> "0..*" DetallePedido : detalles
+Pedido "0..*" --> "0..*" DetallePedido : detalles
+Pedido "0..*" -- "1" EstadoPedido : estado
+Reserva "0..*" -- "1" EstadoReserva : estado
+InventarioGlobal "0..*" --> "0..1" ArbolAVL : catalogoLocal
+MensajeInventario "0..*" -- "1" TipoMensaje : tipo
+InventarioGlobal "0..*" --> "1" GestorMensajeria : gestor
+GestorPedidos "0..1" -- "1" Sede : sedeLocal
+GestorVentas "0..*" --> "1" GestorPedidos : gestorPedidos
+EstadisticasVentas "0..*" --> "1" GestorVentas : gestorVentas
+EstadisticasVentas "0..*" --> "1" ArbolAVL : catalogo
+Dijkstra "0..*" --> "1" GrafoDistribucion : grafo
+PlanificadorEntregas "0..*" --> "1" GrafoDistribucion : grafo
+PlanificadorEntregas "0..*" --> "1" GestorPedidos : gestor
+Parada "0..*" --> "1" ResultadoDijkstra : camino
+GestorArchivos "0..*" --> "1" Sede : sede
+GestorArchivos "0..*" --> "1" GestorPedidos : gestorPedidos
+AsignacionInventario "0..*" -- "1" EstadoReserva : estado
+CoordinadorAbastecimiento "0..*" --> "1" InventarioGlobal : inventarioGlobal
+CoordinadorReservas "0..*" --> "1" GestorPedidos : gestorPedidos
+CoordinadorReservas "0..*" --> "1" InventarioGlobal : inventarioGlobal
+CoordinadorReservas "0..*" --> "1" CoordinadorAbastecimiento : abastecimiento
+CoordinadorReservas "0..*" --> "0..1" PlanificadorEntregas : planificador
+InicializadorSede "0..*" --> "1" ConfiguracionSede : config
+ServicioWeb "0..*" --> "1" ArbolAVL : catalogo
+ServicioWeb "0..*" --> "1" InventarioGlobal : inventarioGlobal
+ServicioWeb "0..*" --> "1" GestorPedidos : gestorPedidos
+ServicioWeb "0..*" --> "1" GestorVentas : gestorVentas
+ServicioWeb "0..*" --> "1" EstadisticasVentas : estadisticasVentas
+ServicioWeb "0..*" --> "1" PlanificadorEntregas : planificador
+ServicioWeb "0..*" --> "0..1" CoordinadorReservas : coordinadorReservas
+ControladorWeb "0..*" --> "1" ServicioWeb : servicioWeb
+@enduml
+

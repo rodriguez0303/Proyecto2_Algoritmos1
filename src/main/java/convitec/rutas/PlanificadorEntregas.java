@@ -19,13 +19,34 @@ public class PlanificadorEntregas {
 
     private final GrafoDistribucion grafo;
     private final Dijkstra dijkstra;
-    private final ListaEnlazada<Pedido> pedidosPendientes = new ListaEnlazada<>();
+    // No es final: retirarPedido() la reemplaza al cancelar un pedido.
+    private ListaEnlazada<Pedido> pedidosPendientes = new ListaEnlazada<>();
     private final ListaEnlazada<Pedido> iniciados = new ListaEnlazada<>();
     private final GestorPedidos gestor;
     private final String verticeOrigen;
     private final Clock reloj;
     private LocalDateTime ultimaSalida;
     private ListaEnlazada<String> incidencias = new ListaEnlazada<>();
+    // Modo demo: permite ejecutar una entrega solicitada desde la web en
+    // cualquier momento, sin esperar las 11:00 o las 15:00. Las salidas
+    // automáticas siguen ocurriendo solo en los horarios reales.
+    private boolean salidaInmediata;
+
+    /** Activa o desactiva el modo demo de salida inmediata. */
+    public synchronized void setSalidaInmediata(boolean activa) {
+        this.salidaInmediata = activa;
+    }
+
+    public synchronized boolean isSalidaInmediata() {
+        return salidaInmediata;
+    }
+
+    /** Minuto que usará la salida inmediata (nunca repite una salida anterior). */
+    private LocalDateTime minutoSalidaInmediata() {
+        LocalDateTime ahora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
+        return ultimaSalida != null && !ahora.isAfter(ultimaSalida)
+                ? ultimaSalida.plusMinutes(1) : ahora;
+    }
 
     public PlanificadorEntregas(GrafoDistribucion grafo, GestorPedidos gestor, String verticeOrigen) {
         this(grafo, gestor, verticeOrigen, Clock.system(ZoneId.of("America/Costa_Rica")));
@@ -88,8 +109,55 @@ public class PlanificadorEntregas {
         pedidosPendientes.agregar(pedido);
     }
 
+    /**
+     * Quita de la planificación un pedido cancelado por el usuario, para que
+     * no siga apareciendo en los recorridos ni en las incidencias.
+     * Retorna true si el pedido estaba en la lista de pendientes.
+     */
+    public synchronized boolean retirarPedido(String idPedido) {
+        if (idPedido == null) {
+            return false;
+        }
+        // ListaEnlazada no tiene eliminación: se reconstruye sin el pedido.
+        boolean encontrado = false;
+        ListaEnlazada<Pedido> restantes = new ListaEnlazada<>();
+        for (int i = 0; i < pedidosPendientes.tamaño(); i++) {
+            Pedido pedido = pedidosPendientes.obtener(i);
+            if (pedido.getId().equals(idPedido)) {
+                encontrado = true;
+            } else {
+                restantes.agregar(pedido);
+            }
+        }
+        if (!encontrado) {
+            return false;
+        }
+        pedidosPendientes = restantes;
+        return true;
+    }
+
+    /**
+     * Recupera una entrega que había comenzado antes de un reinicio.
+     * GestorPedidos ya restauró el estado EN_ENTREGA y las reservas;
+     * únicamente reconstruimos la marca de reintento en memoria.
+     */
+    public synchronized void restaurarEnEntrega(Pedido pedido) {
+        if (pedido == null || gestor.buscarPedido(pedido.getId()) != pedido
+                || pedido.getEstado() != EstadoPedido.EN_ENTREGA) {
+            throw new IllegalArgumentException("Se requiere un pedido en entrega del gestor local");
+        }
+        if (contiene(pedidosPendientes, pedido) || contiene(iniciados, pedido)) {
+            throw new IllegalArgumentException("Pedido restaurado dos veces: " + pedido.getId());
+        }
+        pedidosPendientes.agregar(pedido);
+        iniciados.agregar(pedido);
+    }
+
     /** Proyecta cero o un recorrido completo para la próxima salida disponible. */
     public synchronized ListaEnlazada<Entrega> generarRecorrido() {
+        if (salidaInmediata) {
+            return planificar(minutoSalidaInmediata());
+        }
         LocalDateTime ahora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
         LocalDateTime desde = ultimaSalida != null && !ahora.isAfter(ultimaSalida)
                 ? ultimaSalida.plusMinutes(1) : ahora;
@@ -113,11 +181,21 @@ public class PlanificadorEntregas {
         return parada == null ? null : candidatos[parada.vertice()].obtener(0);
     }
 
+    /** Hora de salida según el reloj inyectado; permite activar un planificador externo. */
+    public synchronized boolean esMinutoDeSalida() {
+        LocalTime hora = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES).toLocalTime();
+        return hora.equals(SALIDA_MANANA) || hora.equals(SALIDA_TARDE);
+    }
+
     /** Ejecuta una vez la salida correspondiente al minuto local actual. */
     public synchronized void ejecutarEntregas() {
         LocalDateTime salida = LocalDateTime.now(reloj).truncatedTo(ChronoUnit.MINUTES);
         LocalTime hora = salida.toLocalTime();
-        if ((!hora.equals(SALIDA_MANANA) && !hora.equals(SALIDA_TARDE))
+        boolean esHorario = hora.equals(SALIDA_MANANA) || hora.equals(SALIDA_TARDE);
+        if (salidaInmediata) {
+            // Mismo minuto que generarRecorrido(), así el id coincide.
+            salida = minutoSalidaInmediata();
+        } else if (!esHorario
                 || (ultimaSalida != null && !salida.isAfter(ultimaSalida))) {
             return;
         }

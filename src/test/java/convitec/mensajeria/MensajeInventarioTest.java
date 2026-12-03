@@ -74,12 +74,13 @@ public class MensajeInventarioTest {
         // Todos los tipos deben poder serializarse.
         boolean todos = true;
         for (TipoMensaje t : TipoMensaje.values()) {
-            MensajeInventario m = new MensajeInventario(t, "A", "B", "P1", 1, "ref");
+            MensajeInventario m = new MensajeInventario(t, "A", "B", "P1",
+                    t == TipoMensaje.CATALOGO ? 0 : 1, "ref");
             if (MensajeInventario.desdeTexto(m.toTexto()).getTipo() != t) {
                 todos = false;
             }
         }
-        verificar("los 7 tipos se serializan", todos);
+        verificar("todos los tipos se serializan", todos);
     }
 
     ////////////////////////////////////////////////////////////

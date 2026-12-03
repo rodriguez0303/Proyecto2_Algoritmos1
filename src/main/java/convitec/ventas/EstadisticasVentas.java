@@ -8,6 +8,7 @@ import convitec.estructuras.ArbolAVL;
 
 // Permite acceder a la información de los productos.
 import convitec.modelo.Producto;
+import convitec.inventario.InventarioGlobal;
 
 // Permite acceder a la información de los pedidos.
 import convitec.modelo.Pedido;
@@ -41,6 +42,9 @@ public class EstadisticasVentas {
     // Permite acceder al catálogo de productos mediante
         //el árbol AVL para identificar los productos estrella.
     private final ArbolAVL<Producto> catalogo;
+
+    // Opcional: el catálogo remoto recibido por RabbitMQ para ventas de otras sedes.
+    private InventarioGlobal inventarioGlobal;
 
     // Permite consultar los pedidos registrados en la sede
     //     y verificar que hayan sido entregados correctamente.
@@ -88,6 +92,13 @@ public class EstadisticasVentas {
         this.entregasRealizadas = new ListaEnlazada<>();
     }
 
+
+    public void configurarInventarioGlobal(InventarioGlobal global) {
+        if (global == null) {
+            throw new IllegalArgumentException("El inventario global no puede ser null");
+        }
+        this.inventarioGlobal = global;
+    }
 
     //**********************************************************************
     // MÉTODO REGISTRAR ENTREGA REALIZADA
@@ -257,7 +268,8 @@ public class EstadisticasVentas {
 
         // Clase ArbolAVL, método enOrden().
             // Obtiene todos los productos registrados en el catálogo del árbol AVL.
-        ListaEnlazada<Producto> productos = catalogo.enOrden();
+        ListaEnlazada<Producto> productos = inventarioGlobal == null
+                ? catalogo.enOrden() : inventarioGlobal.obtenerCatalogoGlobal();
 
         // Inicializa en cero el mayor ingreso generado por un producto
         BigDecimal mayorIngreso = BigDecimal.ZERO;

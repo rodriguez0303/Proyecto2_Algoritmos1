@@ -305,15 +305,24 @@ public class GestorMensajeria {
     // Método auxiliar que confirma (ack) o rechaza (nack) un mensaje.
     // Es synchronized porque el canal de RabbitMQ no debe usarse desde
     // dos hilos a la vez.
+
     private synchronized void confirmar(long etiqueta, boolean procesado) {
+        Channel canalActual = canal;
+
+        // Si la conexión ya se cerró, no intentamos confirmar.
+        if (canalActual == null || !canalActual.isOpen()) {
+            return;
+        }
+
         try {
             if (procesado) {
-                canal.basicAck(etiqueta, false);
+                canalActual.basicAck(etiqueta, false);
             } else {
-                canal.basicNack(etiqueta, false, false);
+                canalActual.basicNack(etiqueta, false, false);
             }
         } catch (IOException | RuntimeException e) {
-            System.err.println("[" + codigoSede + "] No se pudo confirmar el mensaje: "
+            System.err.println("[" + codigoSede
+                    + "] No se pudo confirmar el mensaje: "
                     + e.getMessage());
         }
     }

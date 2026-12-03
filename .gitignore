@@ -34,3 +34,10 @@ replay_pid*
 
 .DS_Store
 Thumbs.db
+
+# datos locales de cada sede (se generan al ejecutar)
+/datos/
+/datos-distribuido/
+
+# configuración local de las sedes (IP de Tailscale y credenciales de RabbitMQ)
+ConviTEC-sedes/config-local.bat

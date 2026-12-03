@@ -1,9 +1,17 @@
 package convitec.inventario;
 
 import convitec.estructuras.ListaEnlazada;
+import convitec.estructuras.ArbolAVL;
+import convitec.modelo.Producto;
+import java.math.BigDecimal;
+import java.net.URLEncoder;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import convitec.mensajeria.GestorMensajeria;
 import convitec.mensajeria.MensajeInventario;
 import convitec.mensajeria.MensajeInventario.TipoMensaje;
+import convitec.persistencia.PersistenciaCatalogoGlobal;
+import java.nio.file.Path;
 import convitec.modelo.Sede;
 
 // Clase que mantiene la vista del inventario de TODAS las sedes desde el
@@ -41,6 +49,12 @@ public class InventarioGlobal {
     // Son 4 sedes, así que buscar recorriendo la lista cuesta O(1) en la
     // práctica. ListaEnlazada es la estructura propia del equipo.
     private final ListaEnlazada<Sede> sedes;
+
+    // Los metadatos no son existencias. El catálogo jerárquico global conserva
+    // nombre, descripción, categoría y precio de los productos anunciados.
+    private final ArbolAVL<Producto> catalogoCompartido = new ArbolAVL<>();
+    private ArbolAVL<Producto> catalogoLocal;
+    private Path archivoCacheCatalogo;
 
     // La sede que corre en esta computadora. Es la única cuyo inventario
     // es real y la única que esta clase modifica por decisión propia.
@@ -108,6 +122,117 @@ public class InventarioGlobal {
     }
 
     ////////////////////////////////////////////////////////////
+
+
+    /** Configura el catálogo AVL propietario de esta sede, una sola vez al iniciar. */
+    public synchronized void configurarCatalogo(ArbolAVL<Producto> local) {
+        if (local == null) {
+            throw new IllegalArgumentException("Se requiere el catálogo local");
+        }
+        if (catalogoLocal != null && catalogoLocal != local) {
+            throw new IllegalStateException("No se puede reemplazar el catálogo de la sede");
+        }
+        catalogoLocal = local;
+        refrescarCatalogoLocal();
+    }
+
+    /**
+     * Recupera metadatos vistos en ejecuciones anteriores, sin inventar
+     * existencias de sedes remotas desconectadas.
+     */
+    public synchronized void configurarCacheCatalogo(Path archivo) {
+        if (archivo == null || archivoCacheCatalogo != null) {
+            throw new IllegalArgumentException("Ruta de cache invalida o ya configurada");
+        }
+        archivoCacheCatalogo = archivo;
+        try {
+            ArbolAVL<Producto> recuperado = PersistenciaCatalogoGlobal.cargar(archivo);
+            ListaEnlazada<Producto> productos = recuperado.enOrden();
+            refrescarCatalogoLocal();
+            for (int i = 0; i < productos.tamaño(); i++) {
+                catalogoCompartido.insertar(productos.obtener(i));
+            }
+        } catch (RuntimeException e) {
+            // El cache es auxiliar. No debe impedir iniciar el inventario real.
+            System.err.println("[ConviTEC] No se pudo recuperar cache del catalogo: "
+                    + e.getMessage());
+        }
+    }
+
+    private void refrescarCatalogoLocal() {
+        if (catalogoLocal == null) {
+            return;
+        }
+        ListaEnlazada<Producto> productos = catalogoLocal.enOrden();
+        for (int i = 0; i < productos.tamaño(); i++) {
+            catalogoCompartido.insertar(productos.obtener(i));
+        }
+    }
+
+    /** Incluye productos conocidos solo a través de mensajes de sedes remotas. */
+    public synchronized ListaEnlazada<Producto> obtenerCatalogoGlobal() {
+        refrescarCatalogoLocal();
+        return catalogoCompartido.enOrden();
+    }
+
+    public synchronized Producto consultarProducto(String codigo) {
+        refrescarCatalogoLocal();
+        return codigo == null ? null : catalogoCompartido.buscar(codigo);
+    }
+
+    /** Difunde los metadatos completos de productos, incluidos los agotados. */
+    public synchronized void anunciarCatalogo() {
+        anunciarCatalogoA(MensajeInventario.DESTINO_TODAS);
+    }
+
+    private void anunciarCatalogoA(String destino) {
+        if (catalogoLocal == null) {
+            return;
+        }
+        refrescarCatalogoLocal();
+        ListaEnlazada<Producto> productos = catalogoLocal.enOrden();
+        for (int i = 0; i < productos.tamaño(); i++) {
+            Producto p = productos.obtener(i);
+            String detalle = codificar(p.getNombre()) + ";" + codificar(p.getDescripcion())
+                    + ";" + codificar(p.getCategoria()) + ";" + codificar(p.getPrecio().toPlainString());
+            gestor.enviarMensaje(new MensajeInventario(
+                    TipoMensaje.CATALOGO, sedeLocal.getCodigo(), destino, p.getCodigo(), 0, detalle));
+        }
+    }
+
+    private void recibirCatalogo(MensajeInventario m) {
+        try {
+            String[] campos = m.getDetalle().split(";", -1);
+            if (campos.length != 4) {
+                throw new IllegalArgumentException("Metadatos incompletos");
+            }
+            Producto p = new Producto(m.getCodigoProducto(),
+                    decodificar(campos[0]), decodificar(campos[1]),
+                    decodificar(campos[2]), new BigDecimal(decodificar(campos[3])));
+            synchronized (this) {
+                // Nunca se sobrescribe un producto local con datos de otra sede.
+                refrescarCatalogoLocal();
+                if (catalogoCompartido.insertar(p) && archivoCacheCatalogo != null) {
+                    try {
+                        PersistenciaCatalogoGlobal.guardar(archivoCacheCatalogo, catalogoCompartido);
+                    } catch (RuntimeException error) {
+                        System.err.println("[ConviTEC] No se pudo guardar cache del catalogo: "
+                                + error.getMessage());
+                    }
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            System.err.println("[ConviTEC] Catálogo remoto inválido: " + e.getMessage());
+        }
+    }
+
+    private static String codificar(String valor) {
+        return URLEncoder.encode(valor, StandardCharsets.UTF_8);
+    }
+
+    private static String decodificar(String valor) {
+        return URLDecoder.decode(valor, StandardCharsets.UTF_8);
+    }
 
     // Método que registra la réplica de una sede remota.
     // Devuelve false si la sede es null o si ya existe una con ese código.
@@ -202,7 +327,14 @@ public class InventarioGlobal {
 
         // Se llama a la clase Inventario, método reservarProducto(), que
         // devuelve false si no existe el producto o no alcanza.
-        boolean reservado = sedeLocal.getInventario().reservarProducto(p, c);
+        // (Etapa 4) Se bloquea el inventario local mientras se modifica, porque
+        // GestorPedidos y CoordinadorReservas también lo cambian desde
+        // otros hilos. Orden de bloqueo: InventarioGlobal -> Inventario.
+        boolean reservado;
+        Inventario inventario = sedeLocal.getInventario();
+        synchronized (inventario) {
+            reservado = inventario.reservarProducto(p, c);
+        }
 
         if (reservado) {
             sincronizarProducto(p);
@@ -289,7 +421,10 @@ public class InventarioGlobal {
             if (sede == sedeLocal) {
                 // Se llama a la clase Inventario, método liberarReserva(),
                 // que valida que no se libere más de lo reservado.
-                sedeLocal.getInventario().liberarReserva(p, c);
+                Inventario inventario = sedeLocal.getInventario();
+                synchronized (inventario) {
+                    inventario.liberarReserva(p, c);
+                }
                 sincronizarProducto(p);
                 return;
             }
@@ -309,6 +444,8 @@ public class InventarioGlobal {
     //   2. Envía una CONSULTA sin producto a todas, pidiendo que cada una
     //        mande su inventario completo, para llenar las réplicas.
     public synchronized void sincronizar() {
+
+        anunciarCatalogo();
 
         // Se llama a la clase Inventario, método obtenerCodigos().
         String[] codigos = sedeLocal.getInventario().obtenerCodigos();
@@ -350,6 +487,10 @@ public class InventarioGlobal {
 
         switch (m.getTipo()) {
 
+            case CATALOGO:
+                recibirCatalogo(m);
+                break;
+
             case CONSULTA:
                 responderConsulta(m);
                 break;
@@ -372,6 +513,10 @@ public class InventarioGlobal {
                 atenderLiberacion(m);
                 break;
 
+            case DESCUENTO:
+                atenderDescuento(m);
+                break;
+
             default:
                 break;
         }
@@ -383,6 +528,10 @@ public class InventarioGlobal {
     // el inventario (se le manda una SINCRONIZACION por producto).
     private synchronized void responderConsulta(MensajeInventario m) {
 
+        // La respuesta a un inventario completo también incluye metadatos.
+        if (m.getCodigoProducto() == null) {
+            anunciarCatalogoA(m.getSedeOrigen());
+        }
         Inventario inventario = sedeLocal.getInventario();
 
         if (m.getCodigoProducto() == null) {
@@ -410,8 +559,11 @@ public class InventarioGlobal {
     // producto y la cantidad por si hay que compensar.
     private synchronized void atenderReserva(MensajeInventario m) {
 
-        boolean reservado = sedeLocal.getInventario()
-                .reservarProducto(m.getCodigoProducto(), m.getCantidad());
+        boolean reservado;
+        Inventario inventario = sedeLocal.getInventario();
+        synchronized (inventario) {
+            reservado = inventario.reservarProducto(m.getCodigoProducto(), m.getCantidad());
+        }
 
         TipoMensaje respuesta = reservado ? TipoMensaje.CONFIRMACION : TipoMensaje.RECHAZO;
 
@@ -456,12 +608,37 @@ public class InventarioGlobal {
     // Otra sede pide liberar unidades que reservó aquí.
     private synchronized void atenderLiberacion(MensajeInventario m) {
         try {
-            sedeLocal.getInventario().liberarReserva(m.getCodigoProducto(), m.getCantidad());
+            Inventario inventario = sedeLocal.getInventario();
+            synchronized (inventario) {
+                inventario.liberarReserva(m.getCodigoProducto(), m.getCantidad());
+            }
             sincronizarProducto(m.getCodigoProducto());
         } catch (IllegalArgumentException e) {
             // Producto inexistente o más unidades de las reservadas: se
             // registra el problema, pero la sede no se cae.
             System.err.println("[" + sedeLocal.getCodigo() + "] Liberación rechazada: "
+                    + m + ". Causa: " + e.getMessage());
+        }
+    }
+
+    ////////////////////////////////////////////////////////////
+
+    // (Etapa 4) Otra sede confirmó un pedido que usa unidades que reservó
+    // aquí: se rebajan definitivamente (salen hacia la otra sede).
+    // descontarReserva() baja el total y lo reservado a la vez, así que
+    // las unidades disponibles no cambian; aun así se sincroniza para que
+    // las réplicas tengan el valor más reciente.
+    private synchronized void atenderDescuento(MensajeInventario m) {
+        try {
+            Inventario inventario = sedeLocal.getInventario();
+            synchronized (inventario) {
+                inventario.descontarReserva(m.getCodigoProducto(), m.getCantidad());
+            }
+            sincronizarProducto(m.getCodigoProducto());
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            // Más unidades de las reservadas o producto inexistente: se
+            // registra el problema, pero la sede no se cae.
+            System.err.println("[" + sedeLocal.getCodigo() + "] Descuento rechazado: "
                     + m + ". Causa: " + e.getMessage());
         }
     }
@@ -529,6 +706,57 @@ public class InventarioGlobal {
             }
         }
         return null;
+    }
+
+    ////////////////////////////////////////////////////////////
+
+    // (Etapa 4) Método que rebaja definitivamente c unidades RESERVADAS del
+    // producto p en la sede s. Lo usa CoordinadorAbastecimiento cuando
+    // un pedido que tomó unidades de varias sedes queda confirmado.
+    //  - Sede local: se descuenta directamente del inventario real.
+    //  - Sede remota: se envía un DESCUENTO; la sede dueña es la única que
+    //     modifica su inventario (requisito 14 del enunciado).
+    public void descontarEnSede(String s, String p, int c) {
+
+        if (c <= 0) {
+            throw new IllegalArgumentException("La cantidad a descontar debe ser mayor que cero.");
+        }
+        if (p == null || p.isBlank()) {
+            throw new IllegalArgumentException("El código del producto no es válido.");
+        }
+
+        synchronized (this) {
+            Sede sede = buscarSede(s);
+            if (sede == null) {
+                throw new IllegalArgumentException("La sede " + s + " no está registrada.");
+            }
+
+            if (sede == sedeLocal) {
+                Inventario inventario = sedeLocal.getInventario();
+                synchronized (inventario) {
+                    inventario.descontarReserva(p, c);
+                }
+                sincronizarProducto(p);
+                return;
+            }
+        }
+
+        gestor.enviarMensaje(new MensajeInventario(
+                TipoMensaje.DESCUENTO, sedeLocal.getCodigo(), s, p, c, ""));
+    }
+
+    ////////////////////////////////////////////////////////////
+
+    // (Etapa 4) Método que devuelve los códigos de todas las sedes conocidas.
+    // La sede local siempre va en la posición 0. Se devuelve un arreglo
+    // nuevo para que nadie modifique la lista interna. O(s²) por
+    // obtener(i), con s = 4 sedes.
+    public synchronized String[] obtenerCodigosSedes() {
+        String[] codigos = new String[sedes.tamaño()];
+        for (int i = 0; i < codigos.length; i++) {
+            codigos[i] = sedes.obtener(i).getCodigo();
+        }
+        return codigos;
     }
 
     ////////////////////////////////////////////////////////////
