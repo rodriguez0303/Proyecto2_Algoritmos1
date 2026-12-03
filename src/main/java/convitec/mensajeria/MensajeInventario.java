@@ -45,7 +45,10 @@ public class MensajeInventario {
         // (Etapa 4) La sede que pidió una RESERVA confirma el pedido y le
         // ordena a la sede dueña rebajar definitivamente esas unidades
         // reservadas (traslado de mercancía antes del despacho).
-        DESCUENTO
+        DESCUENTO,
+
+        // Metadatos de productos para que el catálogo global incluya sedes remotas.
+        CATALOGO
     }
 
     ////////////////////////////////////////////////////////////
@@ -199,6 +202,12 @@ public class MensajeInventario {
                 if (detalle.isBlank()) {
                     throw new IllegalArgumentException(
                             tipo + " requiere el id de la reserva en el detalle.");
+                }
+                break;
+
+            case CATALOGO:
+                if (codigo == null || detalle.isBlank() || cantidad != 0) {
+                    throw new IllegalArgumentException("CATALOGO requiere código y metadatos, sin unidades.");
                 }
                 break;
 

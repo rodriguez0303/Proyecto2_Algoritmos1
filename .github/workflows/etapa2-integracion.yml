@@ -62,8 +62,16 @@ jobs:
             count=$((count + 1))
             echo "::group::Test $cls"
             if timeout 90s java -cp 'out:lib/*' "$cls" >/tmp/convitec-test.log 2>&1; then
-              tail -n 9 /tmp/convitec-test.log
-              echo "OK $cls"
+              # Varias suites antiguas imprimen un resumen en vez de lanzar
+              # excepción. No aprobar una clase si el propio resumen indica fallos.
+              if grep -Eiq 'Pruebas fallidas:[[:space:]]*[1-9]|Validaciones fallidas:[[:space:]]*[1-9]|Verificaciones incorrectas:[[:space:]]*[1-9]|Escenarios fallidos:[[:space:]]*[1-9]|RESULTADO GENERAL: EXISTEN PRUEBAS FALLIDAS' /tmp/convitec-test.log; then
+                tail -n 35 /tmp/convitec-test.log
+                echo "::error::La suite $cls notificó fallos sin código de salida de error"
+                fail=$((fail + 1))
+              else
+                tail -n 9 /tmp/convitec-test.log
+                echo "OK $cls"
+              fi
             else
               tail -n 90 /tmp/convitec-test.log
               echo "::error::Falló $cls"

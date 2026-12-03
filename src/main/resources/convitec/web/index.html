@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#132a38">
+  <meta name="description" content="Panel web de la sede de ConviTEC">
+  <title>ConviTEC | Panel de sede</title>
+  <link rel="stylesheet" href="./app.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#contenido">Saltar al contenido</a>
+  <header class="encabezado">
+    <div class="marca"><span class="logo" aria-hidden="true">🏪</span>
+      <div><strong>Convi<span>TEC</span></strong><small>Gestión distribuida de sedes</small></div>
+    </div>
+    <div class="conexion"><span id="punto" class="punto"></span><span id="estado">Comprobando conexión…</span></div>
+  </header>
+  <main id="contenido" class="contenedor">
+    <section class="hero">
+      <p class="eyebrow">PANEL DE OPERACIONES</p>
+      <h1>Tu sede, en control.</h1>
+      <p>Consultá inventario, registrá pedidos y seguí las entregas. Cada sede conserva su información local.</p>
+      <button type="button" id="actualizarTodo" class="boton primario">Actualizar panel</button>
+    </section>
+    <section class="accesos" aria-label="Módulos del sistema">
+      <button type="button" data-ver="inventario"><span class="simbolo">◫</span><strong>Inventario</strong><small>Existencias locales</small></button>
+      <button type="button" data-ver="catalogo"><span class="simbolo">▦</span><strong>Catálogo</strong><small>Disponibilidad global</small></button>
+      <button type="button" data-ver="pedidos"><span class="simbolo">◈</span><strong>Pedidos</strong><small>Historial y pendientes</small></button>
+      <button type="button" data-ver="rutas"><span class="simbolo">➤</span><strong>Rutas</strong><small>Recorridos Dijkstra</small></button>
+      <button type="button" data-ver="ventas"><span class="simbolo">₡</span><strong>Ventas</strong><small>Movimientos</small></button>
+      <button type="button" data-ver="estadisticas"><span class="simbolo">▥</span><strong>Estadísticas</strong><small>Rendimientos</small></button>
+    </section>
+    <div class="columnas">
+      <section class="tarjeta">
+        <div class="tarjeta-head"><div><span class="eyebrow">NUEVO PEDIDO</span><h2>Registrar pedido</h2></div><span class="etiqueta">Local</span></div>
+        <p class="subtitulo">Podés registrar varios productos, uno por línea: código, cantidad, precio. Los precios deben coincidir con el catálogo global.</p>
+        <form id="formPedido" class="formulario">
+          <label>Identificador del pedido <input name="id" type="text" placeholder="P-001" maxlength="80" required></label>
+          <label>Destino de entrega <input name="destino" type="text" placeholder="San José" maxlength="120" required></label>
+          <label>Productos (código,cantidad,precio por línea)
+            <textarea name="detalles" rows="4" maxlength="4096" placeholder="P001,2,1500.00&#10;P002,1,850.00" required></textarea>
+          </label>
+          <button class="boton primario" type="submit">Registrar y confirmar</button>
+        </form>
+        <div id="resultadoPedido" class="resultado" role="status" aria-live="polite" hidden></div>
+      </section>
+      <section class="tarjeta">
+        <div class="tarjeta-head"><div><span class="eyebrow">DISTRIBUCIÓN</span><h2>Ejecutar entrega</h2></div><span class="etiqueta">11:00 / 15:00</span></div>
+        <p class="subtitulo">Las salidas se ejecutan únicamente durante el minuto programado. Podés consultar el ID de entrega desde el módulo Rutas.</p>
+        <form id="formEntrega" class="formulario">
+          <label>Identificador de la entrega <input name="idEntrega" type="text" placeholder="ENT-..." maxlength="120" required></label>
+          <button class="boton secundario" type="submit">Solicitar ejecución</button>
+        </form>
+        <div id="resultadoEntrega" class="resultado" role="status" aria-live="polite" hidden></div>
+        <div class="nota">La ejecución depende del planificador. Un mensaje de consulta no implica una venta realizada.</div>
+      </section>
+    </div>
+    <section class="tarjeta consulta">
+      <div class="tarjeta-head"><div><span class="eyebrow">ADMINISTRAR SEDE</span>
+        <h2>Productos e inventario local</h2></div></div>
+      <div class="columnas">
+        <form class="formulario" id="formProducto">
+          <strong>Crear producto</strong>
+          <label>Código <input name="codigo" maxlength="80" required placeholder="P001"></label>
+          <label>Nombre <input name="nombre" maxlength="120" required placeholder="Arroz"></label>
+          <label>Descripción <input name="descripcion" maxlength="500" placeholder="Presentación"></label>
+          <label>Categoría <input name="categoria" maxlength="120" required placeholder="Abarrotes"></label>
+          <label>Precio (₡) <input name="precio" type="number" min="0" step="0.01" required></label>
+          <button class="boton secundario" type="submit">Registrar producto</button>
+          <div class="resultado" id="resultadoProducto" hidden role="status"></div>
+        </form>
+        <form class="formulario" id="formUnidades">
+          <strong>Agregar existencias</strong>
+          <label>Código <input name="codigo" maxlength="80" required placeholder="P001"></label>
+          <label>Cantidad <input name="cantidad" type="number" min="1" max="99999999" required></label>
+          <button class="boton secundario" type="submit">Agregar unidades</button>
+          <div class="resultado" id="resultadoUnidades" hidden role="status"></div>
+        </form>
+      </div>
+    </section>
+    <section class="tarjeta consulta">
+      <div class="tarjeta-head">
+        <div><span class="eyebrow">CONSULTA DE DATOS</span><h2 id="tituloConsulta">Inventario local</h2></div>
+        <button id="refrescar" type="button" class="boton texto">Volver a consultar</button>
+      </div>
+      <div class="pestañas" role="group" aria-label="Tipo de consulta">
+        <button type="button" data-ver="inventario" aria-pressed="true">Inventario</button>
+        <button type="button" data-ver="catalogo" aria-pressed="false">Catálogo</button>
+        <button type="button" data-ver="pedidos" aria-pressed="false">Pedidos</button>
+        <button type="button" data-ver="pendientes" aria-pressed="false">Pendientes</button>
+        <button type="button" data-ver="rutas" aria-pressed="false">Rutas</button>
+        <button type="button" data-ver="entregas" aria-pressed="false">Entregas</button>
+        <button type="button" data-ver="ventas" aria-pressed="false">Ventas</button>
+        <button type="button" data-ver="estadisticas" aria-pressed="false">Estadísticas</button>
+      </div>
+      <pre id="datosConsulta" class="datos" tabindex="0" aria-live="polite">Consultando el servidor…</pre>
+    </section>
+  </main>
+  <footer>ConviTEC · Etapa 4 · Interfaz local por sede. Acceso recomendado únicamente desde una red de confianza.</footer>
+</body>
+</html>
